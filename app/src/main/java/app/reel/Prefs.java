@@ -24,6 +24,7 @@ final class Prefs {
     static final String LENGTH = "length";              // last used length
     static final String DRAFT = "draft";                // last topic typed
     static final String HISTORY = "history";            // JSON array of made videos
+    static final String IDEAS = "ideas";                // cached list of video ideas (JSON)
     static final String RECIPES = "recipes";            // recent look signatures, to never repeat a look
 
     static final String DEF_GEM_TTS_MODEL = "gemini-3.8-flash-tts";

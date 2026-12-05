@@ -171,6 +171,13 @@ public class MainActivity extends Activity {
         col.addView(topicF);
         gap(col, 16);
 
+        col.addView(btn("Ideas — what people care about now", false, v -> {
+            Prefs.put(this, Prefs.DRAFT, topicF.getText().toString().trim());
+            Prefs.put(this, Prefs.TYPE, TYPE_CODES[typeS.getSelectedItemPosition()]);
+            Prefs.put(this, Prefs.LENGTH, LEN_CODES[lenS.getSelectedItemPosition()]);
+            showIdeas(false);
+        }));
+        gap(col, 10);
         col.addView(btn("Write the script", true, v -> {
             String topic = topicF.getText().toString().trim();
             Prefs.put(this, Prefs.DRAFT, topic);
@@ -195,6 +202,153 @@ public class MainActivity extends Activity {
         gapH(row, 10);
         row.addView(weight(btn("Clear", false, v -> { Prefs.put(this, Prefs.DRAFT, ""); showCompose(); })));
         col.addView(row);
+    }
+
+    // ================================================================== ideas
+
+    private void showIdeas(boolean force) {
+        screen = "ideas";
+        final String lang = Prefs.s(this, Prefs.LANG);
+        final boolean ar = lang.equals("ar");
+        LinearLayout col = page("Ideas", false);
+        col.addView(label("Topics people are talking about and searching for now, plus strong evergreen stories. "
+                + "Facts are found with Google Search. Press the button for a fresh list any time.", 14, MUTE));
+        gap(col, 10);
+        col.addView(label(ar ? "List language: العربية (change it on the first screen)" : "List language: English (change it on the first screen)", 13, MUTE));
+        gap(col, 8);
+        col.addView(label("Type", 13, MUTE));
+        Spinner typeS = spinner(TYPE_NAMES, TYPE_NAMES[Math.max(0, Arrays.asList(TYPE_CODES).indexOf(Prefs.s(this, Prefs.TYPE)))]);
+        col.addView(typeS);
+        gap(col, 10);
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        final TextView stat = label("", 13, MUTE);
+        col.addView(btn("Find new ideas", true, v -> {
+            Prefs.put(this, Prefs.TYPE, TYPE_CODES[typeS.getSelectedItemPosition()]);
+            fetchIdeas(list, stat, lang, TYPE_CODES[typeS.getSelectedItemPosition()]);
+        }));
+        gap(col, 8);
+        col.addView(stat);
+        gap(col, 8);
+        col.addView(list);
+
+        String type = Prefs.s(this, Prefs.TYPE);
+        List<Ai.Idea> cached = force ? null : cachedIdeas(lang, type);
+        if (cached != null) {
+            stat.setText("Saved list from " + date(cachedIdeasAt()) + ". Press “Find new ideas” to renew it.");
+            renderIdeas(list, cached, lang);
+        } else if (Prefs.s(this, Prefs.GEM_KEY).isEmpty()) {
+            stat.setText("Add your Gemini API key in Settings first.");
+        } else {
+            fetchIdeas(list, stat, lang, type);
+        }
+    }
+
+    private void fetchIdeas(LinearLayout list, TextView stat, String lang, String type) {
+        if (Prefs.s(this, Prefs.GEM_KEY).isEmpty()) { toast("Add your Gemini API key first."); showSettings(); return; }
+        stat.setText("Searching for what people care about right now…");
+        final List<String> avoid = new ArrayList<>();
+        JSONArray h = Generator.history(this);
+        for (int i = Math.max(0, h.length() - 25); i < h.length(); i++) {
+            JSONObject e = h.optJSONObject(i);
+            if (e != null && e.optString("lang").equals(lang) && !e.optString("topic").isEmpty()) avoid.add(e.optString("topic"));
+        }
+        for (int i = 0; i < list.getChildCount(); i++) {
+            Object tag = list.getChildAt(i).getTag();
+            if (tag instanceof String) avoid.add((String) tag);
+        }
+        ex.submit(() -> {
+            try {
+                List<Ai.Idea> ideas = Ai.ideas(this, lang, type, avoid);
+                ui.post(() -> {
+                    if (!screen.equals("ideas")) return;
+                    storeIdeas(lang, type, ideas);
+                    stat.setText("Updated " + date(System.currentTimeMillis()) + ". Tap “Use this idea” to start a video.");
+                    renderIdeas(list, ideas, lang);
+                });
+            } catch (Throwable e) {
+                ui.post(() -> {
+                    if (screen.equals("ideas")) stat.setText("Could not get ideas right now.");
+                    error(e);
+                });
+            }
+        });
+    }
+
+    private void renderIdeas(LinearLayout list, List<Ai.Idea> ideas, String lang) {
+        list.removeAllViews();
+        final boolean ar = lang.equals("ar");
+        List<Ai.Idea> fresh = new ArrayList<>(), old = new ArrayList<>();
+        for (Ai.Idea d : ideas) {
+            Project t = new Project();
+            t.topic = d.topic;
+            t.lang = lang;
+            if (Generator.lastMade(this, t.id()) > 0) old.add(d); else fresh.add(d);
+        }
+        List<Ai.Idea> all = new ArrayList<>(fresh);
+        all.addAll(old);
+        for (Ai.Idea d : all) {
+            final boolean made = old.contains(d);
+            LinearLayout cv = card();
+            cv.setTag(d.topic);
+            cv.addView(label(made ? "✓ You already made this" : d.hot ? "🔥 Trending now" : "Evergreen", 12, made ? AMBER : d.hot ? ACC : MUTE));
+            TextView t = label(d.topic, ar ? 19 : 17, TXT);
+            t.setPadding(0, dp(4), 0, dp(2));
+            t.setTextDirection(ar ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
+            t.setGravity(ar ? Gravity.RIGHT : Gravity.LEFT);
+            cv.addView(t, new LinearLayout.LayoutParams(-1, -2));
+            if (!d.why.isEmpty()) {
+                TextView w = label(d.why, 14, MUTE);
+                w.setTextDirection(ar ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
+                w.setGravity(ar ? Gravity.RIGHT : Gravity.LEFT);
+                cv.addView(w, new LinearLayout.LayoutParams(-1, -2));
+            }
+            gap(cv, 8);
+            cv.addView(btn("Use this idea", false, v -> {
+                Prefs.put(this, Prefs.DRAFT, d.topic);
+                if (!d.type.equals("auto")) Prefs.put(this, Prefs.TYPE, d.type);
+                showCompose();
+            }));
+            list.addView(cv);
+        }
+    }
+
+    private List<Ai.Idea> cachedIdeas(String lang, String type) {
+        try {
+            JSONObject o = new JSONObject(Prefs.s(this, Prefs.IDEAS, "{}"));
+            if (!o.optString("lang").equals(lang) || !o.optString("type").equals(type)) return null;
+            if (System.currentTimeMillis() - o.optLong("at") > 6L * 3600 * 1000) return null;
+            JSONArray arr = o.optJSONArray("items");
+            if (arr == null) return null;
+            List<Ai.Idea> out = new ArrayList<>();
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject j = arr.optJSONObject(i);
+                if (j == null) continue;
+                Ai.Idea d = new Ai.Idea();
+                d.topic = j.optString("topic");
+                d.why = j.optString("why");
+                d.type = j.optString("type", "auto");
+                d.hot = j.optBoolean("hot");
+                if (!d.topic.isEmpty()) out.add(d);
+            }
+            return out.isEmpty() ? null : out;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private long cachedIdeasAt() {
+        try { return new JSONObject(Prefs.s(this, Prefs.IDEAS, "{}")).optLong("at"); } catch (Exception e) { return 0; }
+    }
+
+    private void storeIdeas(String lang, String type, List<Ai.Idea> ideas) {
+        try {
+            JSONArray arr = new JSONArray();
+            for (Ai.Idea d : ideas)
+                arr.put(new JSONObject().put("topic", d.topic).put("why", d.why).put("type", d.type).put("hot", d.hot));
+            Prefs.put(this, Prefs.IDEAS, new JSONObject().put("lang", lang).put("type", type)
+                    .put("at", System.currentTimeMillis()).put("items", arr).toString());
+        } catch (Exception ignored) { }
     }
 
     private void setLang(String l) {

@@ -150,6 +150,103 @@ final class Ai {
         if (!searched) p.verified = false;
     }
 
+    // ------------------------------------------------------------------ ideas
+
+    static final class Idea {
+        String topic = "", why = "", type = "auto";
+        boolean hot;
+    }
+
+    /**
+     * Finds topics people care about right now (Google Search) plus strong evergreen stories.
+     * @param avoid topics that were already made or already shown, so every refresh brings new ones
+     */
+    static List<Idea> ideas(Context c, String lang, String type, List<String> avoid) throws Exception {
+        String key = Prefs.s(c, Prefs.GEM_KEY);
+        if (key.isEmpty()) throw new Exception("Add your Gemini API key in Settings first.");
+        boolean ar = lang.equals("ar");
+
+        StringBuilder pr = new StringBuilder();
+        pr.append("Today's date is ").append(LocalDate.now()).append(". You help the creator of a YouTube Shorts channel find video topics "
+                + "that people care about. The audience is ").append(ar ? "Arabic-speaking (the Arab world)" : "English-speaking (worldwide)").append(".\n");
+        pr.append("Use Google Search to find (1) what people are talking about, searching for and watching in the last few days: news, sport, "
+                + "science, tech, culture, and (2) strong evergreen stories: what happened on this day in history, surprising true stories, "
+                + "big discoveries and mysteries.\n");
+        pr.append("Return 12 ideas: about 7 current ones (\"hot\": true) and about 5 evergreen ones (\"hot\": false), as varied as possible.\n");
+        if (!type.equals("auto") && !type.isEmpty())
+            pr.append("Every idea must be of the type \"").append(type).append("\".\n");
+        pr.append("Rules: each idea is one specific event or story that can be explained accurately in about 40 seconds and is confirmed by "
+                + "reliable sources. No rumours or unconfirmed claims. Avoid graphic violence, sexual content, hate, and hot partisan politics "
+                + "(advertisers limit ads there); sober news, history, sport, science and culture are fine. Do not repeat or closely rephrase "
+                + "any of these topics:\n");
+        int n = 0;
+        for (String s : avoid) { if (n++ >= 40) break; pr.append("- ").append(s.replace("\n", " ")).append("\n"); }
+        pr.append("\nReturn ONLY one JSON object (no markdown): {\"ideas\":[{\"topic\":..., \"why\":..., \"type\":..., \"hot\":...}]} where\n"
+                + "\"topic\": a clear, specific title in ").append(ar ? "Arabic" : "English").append(", at most 80 characters, accurate and worth clicking;\n"
+                + "\"why\": one short line in ").append(ar ? "Arabic" : "English").append(" (at most 90 characters) on why people care now;\n"
+                + "\"type\": one of history, news, football, facts, story;\n"
+                + "\"hot\": true if it is current, false if evergreen.\n");
+
+        JSONObject body = new JSONObject()
+            .put("contents", new JSONArray().put(new JSONObject()
+                .put("role", "user")
+                .put("parts", new JSONArray().put(new JSONObject().put("text", pr.toString())))))
+            .put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())))
+            .put("generationConfig", new JSONObject().put("temperature", 0.8));
+
+        Map<String, String> h = new HashMap<>();
+        h.put("Content-Type", "application/json; charset=utf-8");
+        h.put("x-goog-api-key", key);
+        LinkedHashSet<String> models = new LinkedHashSet<>();
+        models.add(Prefs.s(c, Prefs.GEM_TEXT_MODEL));
+        models.add("gemini-flash-latest");
+        models.add("gemini-pro-latest");
+        String resp = null;
+        Exception last = null;
+        for (String m : models) {
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent";
+            try {
+                resp = new String(Net.post(url, h, body.toString().getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+                break;
+            } catch (Net.HttpError e) {
+                last = e;
+                if (!(Net.busy(e) || e.code == 404)) throw e;
+            }
+        }
+        if (resp == null) throw last;
+
+        JSONArray cands = new JSONObject(resp).optJSONArray("candidates");
+        if (cands == null || cands.length() == 0) throw new Exception("Gemini returned no ideas. Try again.");
+        JSONObject content = cands.getJSONObject(0).optJSONObject("content");
+        JSONArray parts = content == null ? null : content.optJSONArray("parts");
+        if (parts == null) throw new Exception("Gemini returned no ideas. Try again.");
+        StringBuilder txt = new StringBuilder();
+        for (int i = 0; i < parts.length(); i++) {
+            JSONObject part = parts.getJSONObject(i);
+            if (part.optBoolean("thought", false)) continue;
+            txt.append(part.optString("text", ""));
+        }
+        String t = txt.toString();
+        int a = t.indexOf('{'), b = t.lastIndexOf('}');
+        if (a < 0 || b <= a) throw new Exception("The ideas could not be read. Try again.");
+        JSONArray arr = new JSONObject(t.substring(a, b + 1)).optJSONArray("ideas");
+        List<Idea> out = new ArrayList<>();
+        if (arr != null) for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            Idea d = new Idea();
+            d.topic = clean(o.optString("topic", ""));
+            if (d.topic.isEmpty()) continue;
+            d.why = clean(o.optString("why", ""));
+            String ty = clean(o.optString("type", "")).toLowerCase();
+            d.type = ty.equals("history") || ty.equals("news") || ty.equals("football") || ty.equals("facts") || ty.equals("story") ? ty : "auto";
+            d.hot = o.optBoolean("hot", false);
+            out.add(d);
+        }
+        if (out.isEmpty()) throw new Exception("Gemini returned no ideas. Try again.");
+        return out;
+    }
+
     private static String typeHint(String type) {
         switch (type) {
             case "history": return "History: a clear story of a historical event, with exact dates, cause and effect, and why it still matters.";
