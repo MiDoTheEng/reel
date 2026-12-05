@@ -1,0 +1,147 @@
+package app.reel;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+
+/** One video: the topic, the script (scenes) and everything the script writer adds (captions, safety, sources). */
+final class Project {
+    static final class Scene {
+        String text = "";    // what is shown (captions) and spoken
+        String voice = "";   // what is sent to the voice (Arabic: fully vowelled); empty = same as text
+        String big = "";     // optional big key word / number shown for this scene
+        Scene() {}
+        Scene(String t, String v, String b) {
+            text = t == null ? "" : t.trim();
+            voice = v == null ? "" : v.trim();
+            big = b == null ? "" : b.trim();
+        }
+        String spoken() { return voice.isEmpty() ? text : voice; }
+    }
+
+    String topic = "", lang = "ar", type = "auto", length = "normal";
+    String label = "", title = "", description = "";
+    List<Scene> scenes = new ArrayList<>();
+    List<String> tags = new ArrayList<>();
+    List<String> sources = new ArrayList<>();
+    boolean adSafe = true;
+    String adIssue = "";
+    String sensitive = "";      // short note when the topic is a tragedy, war, death, etc.
+    boolean verified = true;    // false when the writer could not confirm the facts with search
+    String note = "";           // anything the writer wants the person to double-check
+    boolean checked = false;
+
+    boolean rtl() { return lang.equals("ar"); }
+
+    String id() { return Util.sha1(lang + "|" + topic.trim().toLowerCase()).substring(0, 16); }
+
+    int words() {
+        int n = 0;
+        for (Scene s : scenes) n += wordCount(s.text);
+        return n;
+    }
+
+    static int wordCount(String s) {
+        if (s == null || s.trim().isEmpty()) return 0;
+        return s.trim().split("\\s+").length;
+    }
+
+    String hashtagLine() {
+        StringBuilder b = new StringBuilder();
+        for (String t : tags) {
+            String x = t.trim().replace("#", "").replaceAll("\\s+", "_");
+            if (x.isEmpty()) continue;
+            if (b.length() > 0) b.append(' ');
+            b.append('#').append(x);
+        }
+        return b.toString();
+    }
+
+    String fullDescription() {
+        String d = description.trim();
+        if (!sources.isEmpty()) {
+            StringBuilder sb = new StringBuilder(lang.equals("ar") ? "المصادر: " : "Sources: ");
+            for (int i = 0; i < sources.size(); i++) { if (i > 0) sb.append("، "); sb.append(sources.get(i)); }
+            if (lang.equals("en")) sb = new StringBuilder(sb.toString().replace("،", ","));
+            d = d.isEmpty() ? sb.toString() : d + "\n" + sb;
+        }
+        String h = hashtagLine();
+        return h.isEmpty() ? d : d + "\n\n" + h;
+    }
+
+    /** Letters only: no harakat, unified alef/hamza forms, lower case. Used to prove the vowelled text has the same words. */
+    static String key(String s) {
+        if (s == null) return "";
+        s = s.replaceAll("[\\u0610-\\u061A\\u064B-\\u065F\\u0670\\u06D6-\\u06ED\\u0640]", "");
+        s = s.replaceAll("[إأآٱ]", "ا").replace('ى', 'ي').replace('ة', 'ه')
+             .replace('ؤ', 'و').replace('ئ', 'ي').replace("ء", "");
+        s = s.replaceAll("[^\\p{L}]", "");
+        return s.toLowerCase();
+    }
+
+    /**
+     * True if every word of `text` (words with digits are skipped, they may be spelled out) appears in `voice`
+     * in the same order, so the voice says what the captions show.
+     */
+    static boolean sameWords(String text, String voice) {
+        String[] tw = text.trim().split("\\s+");
+        String[] vw = voice.trim().split("\\s+");
+        int j = 0;
+        for (String w : tw) {
+            if (w.matches(".*[0-9٠-٩].*")) continue;
+            String k = key(w);
+            if (k.isEmpty()) continue;
+            boolean found = false;
+            while (j < vw.length) {
+                if (key(vw[j++]).equals(k)) { found = true; break; }
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
+
+    JSONObject toJson() {
+        try {
+            JSONObject j = new JSONObject();
+            JSONArray sc = new JSONArray();
+            for (Scene s : scenes) sc.put(new JSONObject().put("t", s.text).put("v", s.voice).put("b", s.big));
+            j.put("topic", topic).put("lang", lang).put("type", type).put("length", length)
+             .put("label", label).put("title", title).put("description", description)
+             .put("scenes", sc).put("tags", new JSONArray(tags)).put("sources", new JSONArray(sources))
+             .put("adSafe", adSafe).put("adIssue", adIssue).put("sensitive", sensitive)
+             .put("verified", verified).put("note", note);
+            return j;
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    static Project fromJson(JSONObject j) {
+        Project p = new Project();
+        p.topic = j.optString("topic", "");
+        p.lang = j.optString("lang", "ar");
+        p.type = j.optString("type", "auto");
+        p.length = j.optString("length", "normal");
+        p.label = j.optString("label", "");
+        p.title = j.optString("title", "");
+        p.description = j.optString("description", "");
+        JSONArray sc = j.optJSONArray("scenes");
+        if (sc != null) for (int i = 0; i < sc.length(); i++) {
+            JSONObject s = sc.optJSONObject(i);
+            if (s != null) p.scenes.add(new Scene(s.optString("t"), s.optString("v"), s.optString("b")));
+        }
+        JSONArray t = j.optJSONArray("tags");
+        if (t != null) for (int i = 0; i < t.length(); i++) p.tags.add(t.optString(i));
+        JSONArray so = j.optJSONArray("sources");
+        if (so != null) for (int i = 0; i < so.length(); i++) p.sources.add(so.optString(i));
+        p.adSafe = j.optBoolean("adSafe", true);
+        p.adIssue = j.optString("adIssue", "");
+        p.sensitive = j.optString("sensitive", "");
+        p.verified = j.optBoolean("verified", true);
+        p.note = j.optString("note", "");
+        p.checked = true;
+        return p;
+    }
+}

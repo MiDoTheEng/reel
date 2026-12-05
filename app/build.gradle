@@ -1,0 +1,45 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'app.reel'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId "app.reel.shorts"
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName "1.0.0"
+    }
+
+    signingConfigs {
+        release {
+            storeFile file('reel.keystore')
+            storePassword 'reel12345'
+            keyAlias 'reel'
+            keyPassword 'reel12345'
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            signingConfig signingConfigs.release   // same key every build, so updates install over the old app
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    androidResources { noCompress 'ttf' }
+
+    lint { checkReleaseBuilds false; abortOnError false }
+
+    dependenciesInfo { includeInApk false; includeInBundle false }
+}
