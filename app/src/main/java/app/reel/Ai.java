@@ -98,8 +98,8 @@ final class Ai {
         LinkedHashSet<String> models = new LinkedHashSet<>();
         models.add(model);
         models.add("gemini-flash-latest");
-        models.add("gemini-pro-latest");
         models.add("gemini-flash-lite-latest");
+        models.add("gemini-pro-latest");
         String resp = null;
         Exception last = null;
         p.verified = true;
@@ -110,7 +110,7 @@ final class Ai {
                     resp = new String(Net.post(url, h, body.toString().getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
                 } catch (Net.HttpError e) {
                     // this model may not support search: ask again without it
-                    if (e.code != 400 || !body.has("tools")) throw e;
+                    if (!(e.code == 400 || e.code == 429) || !body.has("tools")) throw e;
                     JSONObject noSearch = new JSONObject(body.toString());
                     noSearch.remove("tools");
                     resp = new String(Net.post(url, h, noSearch.toString().getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
@@ -151,6 +151,9 @@ final class Ai {
     }
 
     // ------------------------------------------------------------------ ideas
+
+    /** False when the last ideas request had to skip Google Search (quota), so the list may not be current. */
+    static volatile boolean lastIdeasSearched = true;
 
     static final class Idea {
         String topic = "", why = "", type = "auto";
@@ -200,13 +203,23 @@ final class Ai {
         LinkedHashSet<String> models = new LinkedHashSet<>();
         models.add(Prefs.s(c, Prefs.GEM_TEXT_MODEL));
         models.add("gemini-flash-latest");
-        models.add("gemini-pro-latest");
+        models.add("gemini-flash-lite-latest");
         String resp = null;
         Exception last = null;
+        lastIdeasSearched = true;
         for (String m : models) {
             String url = "https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent";
             try {
-                resp = new String(Net.post(url, h, body.toString().getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+                try {
+                    resp = new String(Net.post(url, h, body.toString().getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+                } catch (Net.HttpError e) {
+                    // search quota used up (or search unsupported): ask again without it
+                    if (!(e.code == 400 || e.code == 429) || !body.has("tools")) throw e;
+                    JSONObject noSearch = new JSONObject(body.toString());
+                    noSearch.remove("tools");
+                    resp = new String(Net.post(url, h, noSearch.toString().getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+                    lastIdeasSearched = false;
+                }
                 break;
             } catch (Net.HttpError e) {
                 last = e;

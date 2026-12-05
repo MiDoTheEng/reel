@@ -263,7 +263,8 @@ public class MainActivity extends Activity {
                 ui.post(() -> {
                     if (!screen.equals("ideas")) return;
                     storeIdeas(lang, type, ideas);
-                    stat.setText("Updated " + date(System.currentTimeMillis()) + ". Tap “Use this idea” to start a video.");
+                    stat.setText("Updated " + date(System.currentTimeMillis()) + ". Tap “Use this idea” to start a video."
+                            + (Ai.lastIdeasSearched ? "" : "\nGoogle Search quota is used up, so these come from the model's own knowledge and may not be current."));
                     renderIdeas(list, ideas, lang);
                 });
             } catch (Throwable e) {
@@ -1076,7 +1077,7 @@ public class MainActivity extends Activity {
             } else if (code == 429) {
                 title = "Usage limit reached";
                 msg = "Your Gemini key has hit its limit for now (too many requests, or the free quota is used up). "
-                    + "Wait a few minutes and try again, or check your usage at aistudio.google.com.";
+                    + "Wait a few minutes and try again, or check your usage at aistudio.google.com.\n\nGoogle says: " + msg;
             } else if (code == 401 || code == 403) {
                 title = "Key not accepted";
                 msg = "The API key was refused. Open Settings and paste the key again.\n\n(" + msg + ")";
