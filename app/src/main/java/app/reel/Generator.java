@@ -96,7 +96,7 @@ final class Generator {
             status("Recording the voice… " + (i + 1) + " of " + n, 0.02f + 0.3f * i / n);
             if (pr.silent) {
                 int words = pr.scenes.get(i).text.trim().split("\\s+").length;
-                double secs = Math.max(6, Math.min(20, 3.5 + words * 0.4));   // enough time to read it
+                double secs = Math.max(7, Math.min(20, 4.5 + words * 0.4));   // enough time to read it
                 clips.add(new float[(int) (secs * AudioTools.SR)]);
             } else clips.add(clip(Tts.speak(c, pr.scenes.get(i).spoken(), pr.lang)));
         }

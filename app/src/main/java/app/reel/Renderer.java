@@ -301,20 +301,20 @@ final class Renderer {
                 + (who == null ? 0 : who.getHeight()) + (src == null ? 0 : src.getHeight() + 10);
         float top = pr.layout == 0 ? H * 0.44f - total / 2f : H * 0.11f;   // upper part of the screen, so the photo stays visible below
 
-        double in = (t - 0.15) / 0.7;
+        double in = (t - 0.25) / 1.1;
         blit(c, mark, top - mark.getHeight() * 0.2f, Util.ease(in), 0.8f + 0.2f * Util.ease(in), 0);
         float qTop = top + mark.getHeight() * 0.55f;
-        double qin = (t - 0.35) / 0.9;
+        double qin = (t - 0.6) / 1.8;
         blit(c, l, qTop, Util.ease(qin), 1f, 36f * (1f - Util.ease(qin)));
 
         float y = qTop + l.getHeight() + gap;
-        double win = (t - 1.1) / 0.6;
+        double win = (t - 2.3) / 0.9;
         float bw = 150 * Util.ease(win);
         fill.setColor(Bg.wa(lk.accent, 230));
         rect.set(CX - bw / 2, y, CX + bw / 2, y + 8);
         c.drawRoundRect(rect, 4, 4, fill);
         y += 8 + gap;
-        double nin = (t - 1.2) / 0.7;
+        double nin = (t - 2.5) / 1.0;
         if (who != null) { blit(c, who, y, Util.ease(nin), 1f, 20f * (1f - Util.ease(nin))); y += who.getHeight(); }
         if (src != null) { blit(c, src, y + 10, Util.ease(nin) * 0.8f, 1f, 0); y += src.getHeight() + 10; }
         drawCover(c, t, y + 36);
@@ -339,7 +339,7 @@ final class Renderer {
             }
         }
         if (cover == null) return;
-        double in = (t - 1.5) / 0.6;
+        double in = (t - 3.2) / 0.9;
         if (in <= 0) return;
         float h = Math.max(140, Math.min(560, pr.coverSize)), w = h * cover.getWidth() / cover.getHeight();
         if (w > 640) { w = 640; h = w * cover.getHeight() / cover.getWidth(); }
