@@ -477,6 +477,13 @@ public class MainActivity extends Activity {
         col.addView(cv);
         gap(col, 8);
 
+        CheckBox silentC = new CheckBox(this);
+        silentC.setText("No voice — silent video (text and music only)");
+        silentC.setTextColor(TXT);
+        silentC.setChecked(p.silent);
+        silentC.setOnCheckedChangeListener((b, on) -> p.silent = on);
+        col.addView(silentC);
+        gap(col, 8);
         addCoverRow(col, p);
         gap(col, 8);
         LinearLayout fcv = card();

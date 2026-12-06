@@ -90,7 +90,11 @@ final class Generator {
         for (int i = 0; i < n; i++) {
             checkCancel();
             status("Recording the voice… " + (i + 1) + " of " + n, 0.02f + 0.3f * i / n);
-            clips.add(clip(Tts.speak(c, pr.scenes.get(i).spoken(), pr.lang)));
+            if (pr.silent) {
+                int words = pr.scenes.get(i).text.trim().split("\\s+").length;
+                double secs = Math.max(6, Math.min(20, 3.5 + words * 0.4));   // enough time to read it
+                clips.add(new float[(int) (secs * AudioTools.SR)]);
+            } else clips.add(clip(Tts.speak(c, pr.scenes.get(i).spoken(), pr.lang)));
         }
 
         // ---- 2. look + timeline
@@ -116,7 +120,7 @@ final class Generator {
             s.index = i;
             s.start = t;
             s.end = t + (double) x.length / AudioTools.SR;
-            addPhrases(s, pr.scenes.get(i).text, x);
+            if (!pr.silent) addPhrases(s, pr.scenes.get(i).text, x);
             tl.segs.add(s);
             t = s.end;
             if (i + 1 < n) t += 0.28 + r.nextDouble() * 0.14;
@@ -161,6 +165,7 @@ final class Generator {
                     : AudioTools.ambience(amb, total_n, look.seed);
             level = gen ? 0.11f : amb.equals("wind") ? 0.05f : 0.04f;
         }
+        if (pr.silent) level *= 2.5f;   // no voice to sit under: let the music be heard
         int fadeIn = AudioTools.SR, fadeOut = (int) (AudioTools.SR * 1.1);
         for (int i = 0; i < total_n; i++) {
             float env = Math.min(1f, (float) i / fadeIn) * Math.min(1f, (float) (total_n - i) / fadeOut);
