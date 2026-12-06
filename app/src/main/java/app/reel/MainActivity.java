@@ -236,21 +236,15 @@ public class MainActivity extends Activity {
         col.addView(label(ar ? "Quote language: العربية (change it on the first screen)" : "Quote language: English (change it on the first screen)", 13, MUTE));
         gap(col, 8);
         searchF = field(ar ? "شخص أو موضوع (اختياري)…" : "A person or a theme (optional)…", ar, 1);
+        col.addView(label("Type of quotes", 15, ACC));
+        gap(col, 4);
+        final LinearLayout chipBox = new LinearLayout(this);
+        chipBox.setOrientation(LinearLayout.VERTICAL);
+        col.addView(chipBox);
+        buildCatChips(chipBox);
+        gap(col, 8);
+        col.addView(label("Or a person / theme of your own", 13, MUTE));
         col.addView(searchF);
-        gap(col, 6);
-        final String[] cn = {"Category…", "Love", "Pride & self-respect", "Motivation", "Success & ambition", "Patience & resilience",
-                "Friendship & loyalty", "Wisdom & life", "Hope after hardship", "Gratitude", "Family", "Philosophy", "Stoicism"};
-        final String[] cq = {"", "love and romance", "pride, dignity and self-respect", "motivation and never giving up",
-                "success, ambition and hard work", "patience and resilience", "friendship and loyalty", "wisdom about life",
-                "hope after hardship", "gratitude", "family and parents",
-                "philosophy — great philosophers (Socrates, Nietzsche, Marcus Aurelius, Ibn Khaldun, Al-Ghazali…)",
-                "Stoic philosophy (Marcus Aurelius, Seneca, Epictetus)"};
-        Spinner cat = spinner(cn, cn[0]);
-        cat.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) { if (pos > 0) searchF.setText(cq[pos]); }
-            @Override public void onNothingSelected(AdapterView<?> a) { }
-        });
-        col.addView(cat);
         gap(col, 8);
         final LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
@@ -290,6 +284,34 @@ public class MainActivity extends Activity {
             stat.setText("Saved list. Press “Find quotes” to get new ones.");
         }
         else if (Prefs.s(this, Prefs.GEM_KEY).isEmpty()) stat.setText("Add your Gemini API key in Settings first.");
+    }
+
+    private static final String[] CAT_NAMES = {"❤️ Love", "🦁 Pride", "🔥 Motivation", "🏆 Success", "⏳ Patience", "🤝 Loyalty",
+            "💡 Wisdom", "🌅 Hope", "🙏 Gratitude", "👪 Family", "🏛 Philosophy", "🗿 Stoicism"};
+    private static final String[] CAT_QUERIES = {"love and romance", "pride, dignity and self-respect", "motivation and never giving up",
+            "success, ambition and hard work", "patience and resilience", "friendship and loyalty", "wisdom about life",
+            "hope after hardship", "gratitude", "family and parents",
+            "philosophy — great philosophers (Socrates, Nietzsche, Marcus Aurelius, Ibn Khaldun, Al-Ghazali…)",
+            "Stoic philosophy (Marcus Aurelius, Seneca, Epictetus)"};
+    private int quoteCat = -1;
+
+    /** Big, always-visible category buttons (three per row); the chosen one is highlighted. */
+    private void buildCatChips(LinearLayout box) {
+        box.removeAllViews();
+        for (int r = 0; r < CAT_NAMES.length; r += 3) {
+            LinearLayout line = row();
+            for (int k = r; k < r + 3 && k < CAT_NAMES.length; k++) {
+                final int idx = k;
+                if (k > r) gapH(line, 6);
+                line.addView(choice(CAT_NAMES[k], quoteCat == k, v -> {
+                    quoteCat = quoteCat == idx ? -1 : idx;
+                    searchF.setText(quoteCat < 0 ? "" : CAT_QUERIES[quoteCat]);
+                    buildCatChips(box);
+                }));
+            }
+            box.addView(line);
+            gap(box, 6);
+        }
     }
 
     private void fetchQuotes(LinearLayout list, TextView stat, String lang) {
