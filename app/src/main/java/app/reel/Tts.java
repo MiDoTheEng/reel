@@ -31,13 +31,16 @@ final class Tts {
         Pcm(short[] s, int rate) { this.s = s; this.rate = rate; }
     }
 
+    static volatile String forceEngine;   // set by the generator to read a whole video with one engine
+    static volatile boolean fellBack;     // true when a scene had to use the phone voice because Gemini ran out
+
     static final String LITE_TTS = "gemini-3.8-flash-lite-tts";
 
     private Tts() {}
 
     static Pcm speak(Context c, String text, String lang) throws Exception {
         boolean ar = lang.equals("ar");
-        String engine = Prefs.s(c, Prefs.ENGINE);
+        String engine = forceEngine != null ? forceEngine : Prefs.s(c, Prefs.ENGINE);
         String id = engine + "|" + lang + "|" + (engine.equals("device") ? "phone" : engine.equals("azure")
                 ? Prefs.s(c, ar ? Prefs.AZ_VOICE_AR : Prefs.AZ_VOICE_EN)
                 : Prefs.s(c, Prefs.GEM_TTS_MODEL) + "|" + Prefs.s(c, ar ? Prefs.GEM_VOICE_AR : Prefs.GEM_VOICE_EN) + "|"
@@ -57,6 +60,7 @@ final class Tts {
             } catch (Net.HttpError e) {
                 if (e.code == 429 && daily(e) && engine.equals("gemini")) {
                     // both Gemini voice models are out for today: the phone's own voice is free and unlimited
+                    fellBack = true;
                     p = device(c, text, lang);
                     break;
                 }

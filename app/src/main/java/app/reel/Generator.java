@@ -87,6 +87,10 @@ final class Generator {
 
         // ---- 1. voice (one clip per scene; cached)
         List<float[]> clips = new ArrayList<>();
+        Tts.forceEngine = null;
+        Tts.fellBack = false;
+        for (int pass = 0; pass < 2; pass++) {
+        clips.clear();
         for (int i = 0; i < n; i++) {
             checkCancel();
             status("Recording the voice… " + (i + 1) + " of " + n, 0.02f + 0.3f * i / n);
@@ -96,6 +100,11 @@ final class Generator {
                 clips.add(new float[(int) (secs * AudioTools.SR)]);
             } else clips.add(clip(Tts.speak(c, pr.scenes.get(i).spoken(), pr.lang)));
         }
+        // the daily Gemini allowance ran out part-way: record the whole video with the phone voice, so one voice reads it all
+        if (Tts.fellBack && Tts.forceEngine == null && !pr.silent) { Tts.forceEngine = "device"; continue; }
+        break;
+        }
+        Tts.forceEngine = null;
 
         // ---- 2. look + timeline
         checkCancel();
