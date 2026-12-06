@@ -57,8 +57,8 @@ public class MainActivity extends Activity {
     static final int BG = 0xFF0D0F14, CARD = 0xFF171A21, FIELD = 0xFF1F232C, ACC = 0xFFFF5C4D,
             TXT = 0xFFEEF0F4, MUTE = 0xFF8A93A3, RED = 0xFFFF6B6B, GREEN = 0xFF7FD99A, AMBER = 0xFFFFC857;
 
-    static final String[] TYPE_CODES = {"auto", "history", "news", "football", "facts", "story"};
-    static final String[] TYPE_NAMES = {"Auto", "History", "News", "Football", "Facts", "Explainer"};
+    static final String[] TYPE_CODES = {"auto", "history", "news", "football", "facts", "story", "philosophy"};
+    static final String[] TYPE_NAMES = {"Auto", "History", "News", "Football", "Facts", "Explainer", "Philosophy"};
     static final String[] LEN_CODES = {"short", "normal", "long"};
     static final String[] LEN_NAMES = {"Short (~30 s)", "Normal (~45 s)", "Long (~60 s)"};
 
@@ -237,6 +237,12 @@ public class MainActivity extends Activity {
         gap(col, 8);
         searchF = field(ar ? "شخص أو موضوع (اختياري)…" : "A person or a theme (optional)…", ar, 1);
         col.addView(searchF);
+        gap(col, 6);
+        LinearLayout chips = row();
+        chips.addView(weight(small("Philosophy", v -> searchF.setText("philosophy — great philosophers (Socrates, Nietzsche, Marcus Aurelius, Ibn Khaldun, Al-Ghazali…)"))));
+        gapH(chips, 6);
+        chips.addView(weight(small("Stoicism", v -> searchF.setText("Stoic philosophy (Marcus Aurelius, Seneca, Epictetus)"))));
+        col.addView(chips);
         gap(col, 8);
         final LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);

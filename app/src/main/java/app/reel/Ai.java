@@ -219,7 +219,7 @@ final class Ai {
         pr.append("\nReturn ONLY one JSON object (no markdown): {\"ideas\":[{\"topic\":..., \"why\":..., \"type\":..., \"hot\":...}]} where\n"
                 + "\"topic\": a clear, specific title in ").append(ar ? "Arabic" : "English").append(", at most 80 characters, accurate and worth clicking;\n"
                 + "\"why\": one short line in ").append(ar ? "Arabic" : "English").append(" (at most 90 characters) on why people care now;\n"
-                + "\"type\": one of history, news, football, facts, story;\n"
+                + "\"type\": one of history, news, football, facts, story, philosophy;\n"
                 + "\"hot\": true if it is current, false if evergreen.\n");
 
         JSONObject body = new JSONObject()
@@ -291,7 +291,7 @@ final class Ai {
             if (d.topic.isEmpty()) continue;
             d.why = clean(o.optString("why", ""));
             String ty = clean(o.optString("type", "")).toLowerCase();
-            d.type = ty.equals("history") || ty.equals("news") || ty.equals("football") || ty.equals("facts") || ty.equals("story") ? ty : "auto";
+            d.type = ty.equals("history") || ty.equals("news") || ty.equals("football") || ty.equals("facts") || ty.equals("story") || ty.equals("philosophy") ? ty : "auto";
             d.hot = o.optBoolean("hot", false);
             out.add(d);
         }
@@ -438,6 +438,7 @@ final class Ai {
             case "news": return "News: a neutral, just-the-facts recap of a current event. Attribute claims to who made them. No speculation.";
             case "football": return "Football (soccer): a match, season or player story with accurate scores, dates and competitions. No unverified transfer rumours.";
             case "facts": return "Facts: surprising but verified facts about the topic, most interesting first.";
+            case "philosophy": return "Philosophy: one clear idea or thought experiment from a philosopher or school (Greek, Islamic, modern…), explained simply with the philosopher's name, era and why it matters today. Present schools of thought neutrally; never take a side on religion or partisan politics.";
             case "story": return "Explainer: a short, clear story that explains the topic to a curious beginner.";
             default: return "Auto: choose the form that fits the topic best (history, news, sport, facts or explainer).";
         }
