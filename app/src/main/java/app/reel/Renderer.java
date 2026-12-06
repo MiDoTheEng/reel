@@ -282,7 +282,8 @@ final class Renderer {
     private Paint quoteShade() {
         if (quoteShadePaint == null) {
             quoteShadePaint = new Paint();
-            quoteShadePaint.setColor(0x73000000);
+            quoteShadePaint.setShader(new android.graphics.LinearGradient(0, 0, 0, H * 0.62f,
+                    new int[]{0xB0000000, 0x88000000, 0x00000000}, new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP));
         }
         return quoteShadePaint;
     }
@@ -290,14 +291,14 @@ final class Renderer {
     /** Quote layout: a big opening mark, the quote itself, then an accent bar and the name of who said it. */
     private void drawQuote(Canvas c, double t, Look.Scene lk) {
         String q = pr.scenes.get(0).text;
-        StaticLayout l = fit(q, 86 * look.fontScale, 40, 10, lk.text, 1.25f);
-        StaticLayout mark = makeLayout("\u201C", 260 * look.fontScale, lk.accent, MAX_W, 1.0f, false);
-        StaticLayout who = pr.label.isEmpty() ? null : fit(pr.label, 56 * look.fontScale, 32, 2, lk.accent, 1.15f);
-        StaticLayout src = pr.source.isEmpty() ? null : makeLayout(pr.source, 36, lk.text, MAX_W, 1.1f, false);
-        float gap = 40;
+        StaticLayout l = fit(q, 64 * look.fontScale, 34, 8, lk.text, 1.22f);
+        StaticLayout mark = makeLayout("\u201C", 170 * look.fontScale, lk.accent, MAX_W, 1.0f, false);
+        StaticLayout who = pr.label.isEmpty() ? null : fit(pr.label, 44 * look.fontScale, 28, 2, lk.accent, 1.15f);
+        StaticLayout src = pr.source.isEmpty() ? null : makeLayout(pr.source, 30, lk.text, MAX_W, 1.1f, false);
+        float gap = 28;
         float total = mark.getHeight() * 0.55f + l.getHeight() + gap + 8 + gap
                 + (who == null ? 0 : who.getHeight()) + (src == null ? 0 : src.getHeight() + 10);
-        float top = H * 0.44f - total / 2f;
+        float top = H * 0.11f;   // upper part of the screen, so the photo stays visible below
 
         double in = (t - 0.15) / 0.7;
         blit(c, mark, top - mark.getHeight() * 0.2f, Util.ease(in), 0.8f + 0.2f * Util.ease(in), 0);
