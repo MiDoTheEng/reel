@@ -34,7 +34,8 @@ final class Project {
 
     String topic = "", lang = "ar", type = "auto", length = "normal";
     String label = "", title = "", description = "";
-    boolean silent = false;      // quote videos: no spoken voice, just text and music
+    int layout = 0;              // quote videos: 0 = big centred quote, 1 = smaller quote at the top
+    boolean silent = true;      // quote videos: no spoken voice, just text and music
     String bookTitle = "";       // quote videos: English title of the book, to look for a free cover
     List<Cand> coverCands = new ArrayList<>();
     int coverPick = -1;

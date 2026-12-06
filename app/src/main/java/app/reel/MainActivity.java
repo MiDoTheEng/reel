@@ -477,6 +477,17 @@ public class MainActivity extends Activity {
         col.addView(cv);
         gap(col, 8);
 
+        LinearLayout lcv = card();
+        lcv.addView(label("Quote layout", 15, ACC));
+        String[] ln = {"Big, centred (classic)", "Smaller, at the top"};
+        Spinner lsp = spinner(ln, ln[Math.max(0, Math.min(1, p.layout))]);
+        lsp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) { p.layout = pos; }
+            @Override public void onNothingSelected(AdapterView<?> a) { }
+        });
+        lcv.addView(lsp);
+        col.addView(lcv);
+        gap(col, 8);
         CheckBox silentC = new CheckBox(this);
         silentC.setText("No voice — silent video (text and music only)");
         silentC.setTextColor(TXT);
