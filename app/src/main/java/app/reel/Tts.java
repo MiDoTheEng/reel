@@ -38,7 +38,7 @@ final class Tts {
     static Pcm speak(Context c, String text, String lang) throws Exception {
         boolean ar = lang.equals("ar");
         String engine = Prefs.s(c, Prefs.ENGINE);
-        String id = engine + "|" + lang + "|" + (engine.equals("azure")
+        String id = engine + "|" + lang + "|" + (engine.equals("device") ? "phone" : engine.equals("azure")
                 ? Prefs.s(c, ar ? Prefs.AZ_VOICE_AR : Prefs.AZ_VOICE_EN)
                 : Prefs.s(c, Prefs.GEM_TTS_MODEL) + "|" + Prefs.s(c, ar ? Prefs.GEM_VOICE_AR : Prefs.GEM_VOICE_EN) + "|"
                   + Prefs.s(c, ar ? Prefs.STYLE_AR : Prefs.STYLE_EN))
@@ -52,9 +52,14 @@ final class Tts {
         Pcm p = null;
         for (int attempt = 0; ; attempt++) {
             try {
-                p = engine.equals("azure") ? azure(c, text, lang) : gemini(c, text, lang);
+                p = engine.equals("device") ? device(c, text, lang) : engine.equals("azure") ? azure(c, text, lang) : gemini(c, text, lang);
                 break;
             } catch (Net.HttpError e) {
+                if (e.code == 429 && daily(e) && engine.equals("gemini")) {
+                    // both Gemini voice models are out for today: the phone's own voice is free and unlimited
+                    p = device(c, text, lang);
+                    break;
+                }
                 // per-minute voice quota: wait for it to refill and try again
                 if (e.code != 429 || attempt >= 3 || daily(e)) throw e;
                 try { Thread.sleep(20000L * (attempt + 1)); } catch (InterruptedException ie) { throw e; }
@@ -63,6 +68,75 @@ final class Tts {
         if (p.s.length < p.rate / 5) throw new Exception("The voice service returned almost no audio.");
         write(f, p);
         return p;
+    }
+
+    /** The phone's own text-to-speech: free, works offline, no quota. Less natural than Gemini. */
+    static Pcm device(Context c, String text, String lang) throws Exception {
+        final java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(1);
+        final int[] st = {-1};
+        android.speech.tts.TextToSpeech[] tts = new android.speech.tts.TextToSpeech[1];
+        tts[0] = new android.speech.tts.TextToSpeech(c.getApplicationContext(), status -> { st[0] = status; ready.countDown(); });
+        try {
+            if (!ready.await(10, java.util.concurrent.TimeUnit.SECONDS) || st[0] != android.speech.tts.TextToSpeech.SUCCESS)
+                throw new Exception("The phone's voice is not available. Install Google Speech Services or pick another voice in Settings.");
+            java.util.Locale loc = lang.equals("ar") ? new java.util.Locale("ar") : java.util.Locale.US;
+            int r = tts[0].setLanguage(loc);
+            if (r == android.speech.tts.TextToSpeech.LANG_MISSING_DATA || r == android.speech.tts.TextToSpeech.LANG_NOT_SUPPORTED)
+                throw new Exception("The phone has no " + (lang.equals("ar") ? "Arabic" : "English")
+                        + " voice installed. Add it in Settings → Language → Text-to-speech, or pick another voice.");
+            tts[0].setSpeechRate(0.92f);
+            File wav = new File(c.getCacheDir(), "dev_tts.wav");
+            if (wav.exists()) wav.delete();
+            final java.util.concurrent.CountDownLatch done = new java.util.concurrent.CountDownLatch(1);
+            final boolean[] ok = {false};
+            tts[0].setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                @Override public void onStart(String id) { }
+                @Override public void onDone(String id) { ok[0] = true; done.countDown(); }
+                @Override public void onError(String id) { done.countDown(); }
+            });
+            // long texts are read in pieces (the engine limits the length of one request)
+            List<short[]> chunks = new ArrayList<>();
+            int rate = 22050;
+            String[] parts = text.split("(?<=[.!?؟،,؛;:])\\s+");
+            StringBuilder cur = new StringBuilder();
+            List<String> pieces = new ArrayList<>();
+            for (String s : parts) {
+                if (cur.length() + s.length() > 300 && cur.length() > 0) { pieces.add(cur.toString()); cur.setLength(0); }
+                cur.append(s).append(' ');
+            }
+            if (cur.toString().trim().length() > 0) pieces.add(cur.toString().trim());
+            int total = 0;
+            for (String piece : pieces) {
+                if (wav.exists()) wav.delete();
+                ok[0] = false;
+                final java.util.concurrent.CountDownLatch d2 = new java.util.concurrent.CountDownLatch(1);
+                tts[0].setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                    @Override public void onStart(String id) { }
+                    @Override public void onDone(String id) { ok[0] = true; d2.countDown(); }
+                    @Override public void onError(String id) { d2.countDown(); }
+                });
+                int q = tts[0].synthesizeToFile(piece, new android.os.Bundle(), wav, "p" + total);
+                if (q != android.speech.tts.TextToSpeech.SUCCESS) throw new Exception("The phone's voice could not record.");
+                if (!d2.await(60, java.util.concurrent.TimeUnit.SECONDS) || !ok[0] || !wav.exists() || wav.length() < 100)
+                    throw new Exception("The phone's voice could not record this text.");
+                byte[] b = new byte[(int) wav.length()];
+                try (DataInputStream in = new DataInputStream(new FileInputStream(wav))) { in.readFully(b); }
+                ByteBuffer bb = ByteBuffer.wrap(b).order(ByteOrder.LITTLE_ENDIAN);
+                rate = bb.getInt(24);
+                int chn = Math.max(1, bb.getShort(22));
+                int n = (b.length - 44) / 2 / chn;
+                short[] s = new short[n];
+                for (int i = 0; i < n; i++) s[i] = bb.getShort(44 + i * 2 * chn);
+                chunks.add(s);
+                total += n + rate / 6;
+            }
+            short[] all = new short[total];
+            int pos = 0;
+            for (short[] s : chunks) { System.arraycopy(s, 0, all, pos, s.length); pos += s.length + rate / 6; }
+            return new Pcm(all, rate);
+        } finally {
+            try { tts[0].shutdown(); } catch (Exception ignored) { }
+        }
     }
 
     /** True when Google says the per-DAY allowance is used up (waiting a minute will not help). */

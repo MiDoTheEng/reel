@@ -1390,9 +1390,12 @@ public class MainActivity extends Activity {
         RadioGroup eng = new RadioGroup(this);
         RadioButton gem = radio("Gemini — natural voices in Arabic and English (recommended)");
         RadioButton az = radio("Azure — reliable, 0.5M characters free every month");
+        RadioButton dev = radio("Phone voice — free, no limit, works offline (less natural)");
         eng.addView(gem);
         eng.addView(az);
-        if (Prefs.s(this, Prefs.ENGINE).equals("azure")) az.setChecked(true); else gem.setChecked(true);
+        eng.addView(dev);
+        String curEng = Prefs.s(this, Prefs.ENGINE);
+        if (curEng.equals("azure")) az.setChecked(true); else if (curEng.equals("device")) dev.setChecked(true); else gem.setChecked(true);
         v1.addView(eng);
         col.addView(v1);
 
@@ -1470,7 +1473,7 @@ public class MainActivity extends Activity {
         col.addView(ch);
 
         Runnable save = () -> {
-            Prefs.put(this, Prefs.ENGINE, az.isChecked() ? "azure" : "gemini");
+            Prefs.put(this, Prefs.ENGINE, az.isChecked() ? "azure" : dev.isChecked() ? "device" : "gemini");
             Prefs.put(this, Prefs.GEM_KEY, gKey.getText().toString());
             Prefs.put(this, Prefs.GEM_VOICE_AR, (String) vAr.getSelectedItem());
             Prefs.put(this, Prefs.GEM_VOICE_EN, (String) vEn.getSelectedItem());
@@ -1545,6 +1548,7 @@ public class MainActivity extends Activity {
         String txt;
         int color = MUTE;
         if (!gKey) { txt = "No Gemini key yet — open Settings (⚙) to add it."; color = AMBER; }
+        else if (eng.equals("device")) { txt = "Voice: the phone's own voice (free, no limit)."; }
         else if (eng.equals("azure") && !aKey) { txt = "Voice: Azure, but no Azure key yet — open Settings."; color = AMBER; }
         else txt = "Voice: " + (eng.equals("azure") ? "Azure" : "Gemini")
                 + "  ·  Arabic " + (eng.equals("azure") ? Prefs.s(this, Prefs.AZ_VOICE_AR) : Prefs.s(this, Prefs.GEM_VOICE_AR))
@@ -1734,7 +1738,7 @@ public class MainActivity extends Activity {
             } else if (code == 429 && Tts.daily((Net.HttpError) e)) {
                 title = "Today's voice limit is used up";
                 msg = "The free Gemini key allows only a few voice recordings per day (about 10), and today's are finished. "
-                    + "Options: (1) wait — it refills in the time Google says below; (2) switch the voice to Azure in Settings; "
+                    + "Reel now falls back to the phone's own free voice automatically. Other options: (1) wait — it refills in the time Google says below; (2) switch the voice to Azure in Settings; "
                     + "(3) use a paid Gemini key. Quote videos use just one recording each, so this goes further with quotes.\n\nGoogle says: " + msg;
             } else if (code == 429) {
                 title = "Usage limit reached";
