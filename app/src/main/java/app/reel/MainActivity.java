@@ -270,7 +270,11 @@ public class MainActivity extends Activity {
         }));
         col.addView(own);
 
-        if (!quoteCands.isEmpty() && quoteCands.get(0) != null) renderQuotes(list, quoteCands, lang);
+        loadQuotes(lang);
+        if (!quoteCands.isEmpty()) {
+            renderQuotes(list, quoteCands, lang);
+            stat.setText("Saved list. Press “Find quotes” to get new ones.");
+        }
         else if (Prefs.s(this, Prefs.GEM_KEY).isEmpty()) stat.setText("Add your Gemini API key in Settings first.");
     }
 
@@ -291,6 +295,7 @@ public class MainActivity extends Activity {
                 ui.post(() -> {
                     if (!screen.equals("quotes")) return;
                     quoteCands = res;
+                    saveQuotes(lang, q);
                     stat.setText("Updated " + date(System.currentTimeMillis()) + "."
                             + (Ai.lastQuotesSearched ? "" : "\nGoogle Search quota is used up, so attributions are NOT verified — check each one."));
                     renderQuotes(list, res, lang);
@@ -302,6 +307,42 @@ public class MainActivity extends Activity {
                 });
             }
         });
+    }
+
+    /** Keeps the last list (even after the app closes) until the next search replaces it. */
+    private void saveQuotes(String lang, String query) {
+        try {
+            JSONArray a = new JSONArray();
+            for (Ai.QuoteCand q : quoteCands) {
+                a.put(new JSONObject().put("q", q.quote).put("p", q.person).put("s", q.source).put("v", q.voice)
+                        .put("t", q.title).put("po", q.portrait).put("th", q.theme).put("ok", q.verified).put("ad", q.adSafe)
+                        .put("tags", new JSONArray(q.tags)));
+            }
+            Prefs.put(this, "quotesCache", new JSONObject().put("lang", lang).put("query", query).put("list", a).toString());
+        } catch (Exception ignored) { }
+    }
+
+    private void loadQuotes(String lang) {
+        try {
+            JSONObject o = new JSONObject(Prefs.s(this, "quotesCache", "{}"));
+            if (!o.optString("lang").equals(lang)) { quoteCands = new ArrayList<>(); return; }
+            if (!quoteCands.isEmpty()) return;
+            JSONArray a = o.optJSONArray("list");
+            List<Ai.QuoteCand> out = new ArrayList<>();
+            if (a != null) for (int i = 0; i < a.length(); i++) {
+                JSONObject j = a.optJSONObject(i);
+                if (j == null) continue;
+                Ai.QuoteCand q = new Ai.QuoteCand();
+                q.quote = j.optString("q"); q.person = j.optString("p"); q.source = j.optString("s"); q.voice = j.optString("v");
+                q.title = j.optString("t"); q.portrait = j.optString("po"); q.theme = j.optString("th");
+                q.verified = j.optBoolean("ok"); q.adSafe = j.optBoolean("ad", true);
+                JSONArray tg = j.optJSONArray("tags");
+                if (tg != null) for (int k = 0; k < tg.length(); k++) q.tags.add(tg.optString(k));
+                out.add(q);
+            }
+            quoteCands = out;
+            if (searchF != null && searchF.getText().length() == 0) searchF.setText(o.optString("query"));
+        } catch (Exception ignored) { }
     }
 
     private void renderQuotes(LinearLayout list, List<Ai.QuoteCand> res, String lang) {
