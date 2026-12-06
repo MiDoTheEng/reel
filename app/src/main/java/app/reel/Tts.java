@@ -56,13 +56,19 @@ final class Tts {
                 break;
             } catch (Net.HttpError e) {
                 // per-minute voice quota: wait for it to refill and try again
-                if (e.code != 429 || attempt >= 3) throw e;
+                if (e.code != 429 || attempt >= 3 || daily(e)) throw e;
                 try { Thread.sleep(20000L * (attempt + 1)); } catch (InterruptedException ie) { throw e; }
             }
         }
         if (p.s.length < p.rate / 5) throw new Exception("The voice service returned almost no audio.");
         write(f, p);
         return p;
+    }
+
+    /** True when Google says the per-DAY allowance is used up (waiting a minute will not help). */
+    static boolean daily(Net.HttpError e) {
+        String m = e.getMessage() == null ? "" : e.getMessage().toLowerCase();
+        return m.contains("per day") || m.contains("perday");
     }
 
     // ---------------- Gemini ----------------
@@ -98,7 +104,9 @@ final class Tts {
                     body.toString().getBytes(StandardCharsets.UTF_8));
         } catch (Net.HttpError e) {
             // main voice model overloaded even after retries: use the lighter model with the same voice
-            if (!(e.code == 500 || e.code == 502 || e.code == 503 || e.code == 504) || body.optString("model").equals(LITE_TTS)) throw e;
+            boolean busy = e.code == 500 || e.code == 502 || e.code == 503 || e.code == 504;
+            // the daily allowance of the main voice model is used up: the lite model has its own allowance
+            if (!(busy || (e.code == 429 && daily(e))) || body.optString("model").equals(LITE_TTS)) throw e;
             body.put("model", LITE_TTS);
             resp = Net.post("https://generativelanguage.googleapis.com/v1beta/interactions", h,
                     body.toString().getBytes(StandardCharsets.UTF_8));

@@ -1731,6 +1731,11 @@ public class MainActivity extends Activity {
                 title = "Google's AI is busy right now";
                 msg = "This isn't a problem with your topic or your key — Google's servers are overloaded for a moment. "
                     + "Reel already retried several times and tried other models. Wait a minute or two, then press the button again.";
+            } else if (code == 429 && Tts.daily((Net.HttpError) e)) {
+                title = "Today's voice limit is used up";
+                msg = "The free Gemini key allows only a few voice recordings per day (about 10), and today's are finished. "
+                    + "Options: (1) wait — it refills in the time Google says below; (2) switch the voice to Azure in Settings; "
+                    + "(3) use a paid Gemini key. Quote videos use just one recording each, so this goes further with quotes.\n\nGoogle says: " + msg;
             } else if (code == 429) {
                 title = "Usage limit reached";
                 msg = "Your Gemini key has hit its limit for now (too many requests, or the free quota is used up). "
