@@ -268,7 +268,7 @@ final class Ai {
     // ------------------------------------------------------------------ quotes
 
     static final class QuoteCand {
-        String quote = "", person = "", source = "", voice = "", title = "", portrait = "", theme = "";
+        String quote = "", person = "", source = "", book = "", voice = "", title = "", portrait = "", theme = "";
         List<String> tags = new ArrayList<>();
         boolean verified = true, adSafe = true;
     }
@@ -293,11 +293,12 @@ final class Ai {
           .append("No hate, sexual content, graphic violence or hot partisan politics (advertisers limit ads there). Do not repeat these quotes:\n");
         int n = 0;
         for (String s : avoid) { if (n++ >= 40) break; pr.append("- ").append(s.replace("\n", " ")).append("\n"); }
-        pr.append("\nReturn ONLY one JSON object (no markdown): {\"quotes\":[{\"quote\":..., \"person\":..., \"source\":..., \"died_year\":..., \"verified\":..., \"ad_safe\":..., ")
+        pr.append("\nReturn ONLY one JSON object (no markdown): {\"quotes\":[{\"quote\":..., \"person\":..., \"source\":..., \"book_title\":..., \"died_year\":..., \"verified\":..., \"ad_safe\":..., ")
           .append(ar ? "\"voice\":..., " : "")
           .append("\"title\":..., \"hashtags\":[...], \"portrait_query\":..., \"theme_query\":...}]} where\n")
           .append("\"quote\": the quote in ").append(L).append(";\n")
           .append("\"person\": the person's name in ").append(L).append(";\n")
+          .append("\"book_title\": the exact English title of the book if the quote comes from a book, otherwise \"\";\n")
           .append("\"source\": where it comes from (book, speech, year) in ").append(L).append(", or \"\" if unknown;\n")
           .append("\"died_year\": the year the person died, or null if alive;\n")
           .append("\"verified\": true only if search confirmed the attribution;\n")
@@ -367,6 +368,7 @@ final class Ai {
             q.person = clean(o.optString("person", ""));
             if (q.quote.isEmpty() || q.person.isEmpty()) continue;
             q.source = clean(o.optString("source", ""));
+            q.book = clean(o.optString("book_title", ""));
             q.verified = o.optBoolean("verified", false) && lastQuotesSearched;
             q.adSafe = o.optBoolean("ad_safe", true);
             q.title = clean(o.optString("title", ""));

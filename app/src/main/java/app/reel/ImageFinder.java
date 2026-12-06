@@ -73,6 +73,24 @@ final class ImageFinder {
         if (!s.cands.isEmpty()) s.pick = 0;
     }
 
+    /** Free-licence cover images of the book (old public-domain editions). Only results whose title matches the book are kept. */
+    static void findCover(Project p, String book) {
+        p.coverCands = new ArrayList<>();
+        p.coverPick = -1;
+        if (book == null || book.trim().isEmpty()) return;
+        try {
+            List<String> words = new ArrayList<>();
+            for (String w : book.toLowerCase(Locale.US).split("[^a-z0-9]+")) if (w.length() > 3) words.add(w);
+            for (Project.Cand cd : search(book + " book cover", new HashSet<>())) {
+                String cr = cd.credit.toLowerCase(Locale.US);
+                boolean ok = words.isEmpty();
+                for (String w : words) if (cr.contains(w)) { ok = true; break; }
+                if (ok && p.coverCands.size() < 3) p.coverCands.add(cd);
+            }
+        } catch (Exception ignored) { }
+        if (!p.coverCands.isEmpty()) p.coverPick = 0;
+    }
+
     private static List<Project.Cand> search(String q, HashSet<String> used) throws Exception {
         String url = "https://api.openverse.org/v1/images/?q=" + URLEncoder.encode(q, "UTF-8")
                 + "&license=cc0,pdm,by&mature=false&page_size=20";

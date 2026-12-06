@@ -71,6 +71,20 @@ final class Generator {
             }
         }
 
+        // ---- 0b. book cover (quote videos): the person's own image, or a free-licence one
+        pr.coverPath = "";
+        if (pr.type.equals("quote")) {
+            if (!pr.coverLocal.isEmpty() && new File(pr.coverLocal).exists()) pr.coverPath = pr.coverLocal;
+            else if (pr.coverPick >= 0 && pr.coverPick < pr.coverCands.size()) {
+                Project.Cand cc = pr.coverCands.get(pr.coverPick);
+                String path = ImageFinder.fetch(c, cc);
+                if (path != null) {
+                    pr.coverPath = path;
+                    if (!pr.credits.contains(cc.credit)) pr.credits.add(cc.credit);
+                }
+            }
+        }
+
         // ---- 1. voice (one clip per scene; cached)
         List<float[]> clips = new ArrayList<>();
         for (int i = 0; i < n; i++) {

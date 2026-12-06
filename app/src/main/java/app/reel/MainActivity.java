@@ -388,12 +388,17 @@ public class MainActivity extends Activity {
         p.scenes = new ArrayList<>();
         p.scenes.add(new Project.Scene(q.quote, q.voice, ""));
         project = p;
+        p.bookTitle = q.book;
+        p.coverCands = new ArrayList<>();
+        p.coverPick = -1;
+        p.coverLocal = "";
         if (!Prefs.s(this, Prefs.PHOTOS).equals("1")) { showQuoteReview(); return; }
         screen = "progress";
         LinearLayout col = page("Finding photos", false);
         col.addView(label("Looking for free-licence photos that match the quote…", 15, TXT));
         ex.submit(() -> {
             try { ImageFinder.findQuote(p, q.portrait, q.theme); } catch (Throwable ignored) { }
+            try { ImageFinder.findCover(p, q.book); } catch (Throwable ignored) { }
             ui.post(this::showQuoteReview);
         });
     }
@@ -436,6 +441,8 @@ public class MainActivity extends Activity {
         col.addView(cv);
         gap(col, 8);
 
+        addCoverRow(col, p);
+        gap(col, 8);
         addMusicPicker(col, p);
         gap(col, 8);
 
@@ -471,6 +478,65 @@ public class MainActivity extends Activity {
         col.addView(go);
         gap(col, 10);
         col.addView(btn("Back to quotes", false, v -> { collectQuote(); showQuotes(); }));
+    }
+
+    private static final int REQ_COVER = 78;
+
+    /** Optional small book cover under the quote: a free-licence one if found, or an image from the device. */
+    private void addCoverRow(LinearLayout col, Project p) {
+        LinearLayout cv = card();
+        cv.addView(label("Book cover (optional)", 15, ACC));
+        gap(cv, 4);
+        Project.Cand cd = p.coverPick >= 0 && p.coverPick < p.coverCands.size() ? p.coverCands.get(p.coverPick) : null;
+        boolean local = !p.coverLocal.isEmpty() && new java.io.File(p.coverLocal).exists();
+        if (local) {
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            iv.setImageBitmap(android.graphics.BitmapFactory.decodeFile(p.coverLocal, thumbOpts(p.coverLocal)));
+            cv.addView(iv, new LinearLayout.LayoutParams(dp(70), dp(100)));
+            cv.addView(label("Your own image. Make sure you may use it.", 12, MUTE));
+        } else if (cd != null) {
+            ImageView iv = new ImageView(this);
+            iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            cv.addView(iv, new LinearLayout.LayoutParams(dp(70), dp(100)));
+            loadThumb(iv, cd.thumb.isEmpty() ? cd.url : cd.thumb);
+            cv.addView(label(cd.credit, 12, MUTE));
+        } else {
+            cv.addView(label(p.bookTitle.isEmpty() ? "No book for this quote." : "No free-licence cover found for “" + p.bookTitle
+                    + "”. Most covers are copyrighted, so add one yourself only if you may use it.", 12, MUTE));
+        }
+        gap(cv, 6);
+        LinearLayout br = row();
+        if (p.coverCands.size() > 1) {
+            br.addView(weight(small("Next cover", v -> {
+                collectQuote(); p.coverLocal = ""; p.coverPick = (p.coverPick + 1) % p.coverCands.size(); showQuoteReview();
+            })));
+            gapH(br, 6);
+        }
+        br.addView(weight(small("From device", v -> {
+            collectQuote();
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("image/*");
+            startActivityForResult(i, REQ_COVER);
+        })));
+        if (local || cd != null) {
+            gapH(br, 6);
+            br.addView(weight(small("No cover", v -> { collectQuote(); p.coverLocal = ""; p.coverPick = -1; showQuoteReview(); })));
+        }
+        cv.addView(br);
+        col.addView(cv);
+    }
+
+    private static android.graphics.BitmapFactory.Options thumbOpts(String path) {
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        android.graphics.BitmapFactory.decodeFile(path, o);
+        int s = 1;
+        while (Math.max(o.outWidth, o.outHeight) / s > 400) s *= 2;
+        o = new android.graphics.BitmapFactory.Options();
+        o.inSampleSize = s;
+        return o;
     }
 
     private void collectQuote() {
@@ -570,6 +636,24 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_COVER && res == Activity.RESULT_OK && data != null && data.getData() != null && project != null) {
+            final Uri u = data.getData();
+            ex.submit(() -> {
+                try {
+                    java.io.File dir = new java.io.File(getFilesDir(), "covers");
+                    dir.mkdirs();
+                    java.io.File f = new java.io.File(dir, "cover" + System.nanoTime() + ".img");
+                    try (java.io.InputStream in = getContentResolver().openInputStream(u);
+                         java.io.OutputStream out = new java.io.FileOutputStream(f)) {
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while (in != null && (n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    }
+                    ui.post(() -> { project.coverLocal = f.getAbsolutePath(); showQuoteReview(); });
+                } catch (Exception e) { ui.post(() -> toast("Could not read that image.")); }
+            });
+            return;
+        }
         if (req != REQ_MUSIC || res != Activity.RESULT_OK || data == null || project == null) return;
         final List<Uri> uris = new ArrayList<>();
         if (data.getClipData() != null) {

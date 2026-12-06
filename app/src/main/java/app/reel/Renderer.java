@@ -315,7 +315,46 @@ final class Renderer {
         y += 8 + gap;
         double nin = (t - 1.2) / 0.7;
         if (who != null) { blit(c, who, y, Util.ease(nin), 1f, 20f * (1f - Util.ease(nin))); y += who.getHeight(); }
-        if (src != null) blit(c, src, y + 10, Util.ease(nin) * 0.8f, 1f, 0);
+        if (src != null) { blit(c, src, y + 10, Util.ease(nin) * 0.8f, 1f, 0); y += src.getHeight() + 10; }
+        drawCover(c, t, y + 36);
+    }
+
+    private Bitmap cover;
+    private boolean coverTried;
+
+    /** A small book cover under the quote. */
+    private void drawCover(Canvas c, double t, float y) {
+        if (!coverTried) {
+            coverTried = true;
+            if (pr.coverPath != null && !pr.coverPath.isEmpty()) {
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(pr.coverPath, o);
+                int s = 1;
+                while (Math.max(o.outWidth, o.outHeight) / (s * 2) >= 700) s *= 2;
+                o = new android.graphics.BitmapFactory.Options();
+                o.inSampleSize = s;
+                cover = android.graphics.BitmapFactory.decodeFile(pr.coverPath, o);
+            }
+        }
+        if (cover == null) return;
+        double in = (t - 1.5) / 0.6;
+        if (in <= 0) return;
+        float h = 360f, w = h * cover.getWidth() / cover.getHeight();
+        if (w > 300) { w = 300; h = w * cover.getHeight() / cover.getWidth(); }
+        float a = Util.ease(in);
+        float x0 = CX - w / 2f;
+        fill.setColor(Bg.wa(0xFF000000, (int) (120 * a)));
+        rect.set(x0 + 8, y + 10, x0 + w + 8, y + h + 10);
+        c.drawRoundRect(rect, 10, 10, fill);
+        layerPaint.setAlpha((int) (255 * a));
+        int save = c.saveLayer(x0 - 4, y - 4, x0 + w + 4, y + h + 4, layerPaint);
+        android.graphics.Path clip = new android.graphics.Path();
+        rect.set(x0, y, x0 + w, y + h);
+        clip.addRoundRect(rect, 10, 10, android.graphics.Path.Direction.CW);
+        c.clipPath(clip);
+        c.drawBitmap(cover, null, rect, null);
+        c.restoreToCount(save);
     }
 
     private void drawHandle(Canvas c, double t, Look.Scene lk) {

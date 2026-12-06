@@ -34,6 +34,11 @@ final class Project {
 
     String topic = "", lang = "ar", type = "auto", length = "normal";
     String label = "", title = "", description = "";
+    String bookTitle = "";       // quote videos: English title of the book, to look for a free cover
+    List<Cand> coverCands = new ArrayList<>();
+    int coverPick = -1;
+    String coverLocal = "";      // a cover image the person added from the device
+    String coverPath = "";       // cover file used by the renderer
     String source = "";          // quote videos: the book, speech or year the quote comes from
     String musicId = "";         // "" = default sound from Settings, "gen" = generated music, "rand" = random track, else a library track id
     String musicCredit = "";     // credit line of the library track used in the last render
