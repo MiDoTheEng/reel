@@ -811,20 +811,31 @@ public class MainActivity extends Activity {
             i.addCategory(Intent.CATEGORY_OPENABLE);
             i.setType("audio/*");
             i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            pendingCredit = null;
             startActivityForResult(i, REQ_MUSIC);
         })));
+        gapH(br, 6);
+        br.addView(weight(small("Add music from website", v -> {
+            if (p.type.equals("quote")) collectQuote(); else collect();
+            askWebsiteTrack();
+        })));
+        cv.addView(br);
         if (!p.musicId.isEmpty() && !p.musicId.equals("rand") && !p.musicId.equals("gen") && MusicLib.find(this, p.musicId) != null) {
-            gapH(br, 6);
             final String tid = p.musicId;
-            br.addView(weight(small("Credit", v -> askCredit(tid, p))));
-            gapH(br, 6);
-            br.addView(weight(small("Remove", v -> {
+            String cr = MusicLib.find(this, tid).optString("credit");
+            gap(cv, 6);
+            cv.addView(label(cr.isEmpty() ? "No credit for this track." : "Credit (shown in the video and the description): " + cr, 12, MUTE));
+            gap(cv, 6);
+            LinearLayout br2 = row();
+            br2.addView(weight(small("Credit", v -> askCredit(tid, p))));
+            gapH(br2, 6);
+            br2.addView(weight(small("Remove", v -> {
                 MusicLib.remove(this, tid);
                 p.musicId = "";
                 rerenderReview(p);
             })));
+            cv.addView(br2);
         }
-        cv.addView(br);
         col.addView(cv);
     }
 
@@ -836,9 +847,85 @@ public class MainActivity extends Activity {
         new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
                 .setTitle("Music credit for the description")
                 .setView(f)
-                .setPositiveButton("Save", (d, w) -> MusicLib.setCredit(this, id, f.getText().toString()))
+                .setPositiveButton("Save", (d, w) -> { MusicLib.setCredit(this, id, f.getText().toString()); rerenderReview(p); })
                 .setNegativeButton("Cancel", null)
                 .show();
+    }
+
+    /** Credit text waiting for the file the person is about to pick (tracks from a free-music website). */
+    private String pendingCredit;
+
+    /** Website tracks: open the site, paste its attribution, then pick the downloaded file. */
+    private void askWebsiteTrack() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (18 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, pad / 2, pad, 0);
+        box.addView(label("1. Open the website and download the track.\n2. Copy the attribution the site gives you and paste it below.\n"
+                + "3. Tap “Pick downloaded file”. The credit is then shown in the video and added to the description.", 13, MUTE));
+        final EditText site = new EditText(this);
+        site.setHint("Website address");
+        site.setSingleLine(true);
+        site.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        site.setText(Prefs.s(this, Prefs.SOUND_SITE, ""));
+        box.addView(site);
+        box.addView(small("Open website", v -> {
+            String u = site.getText().toString().trim();
+            if (u.isEmpty()) { toast("Type the website address first."); return; }
+            if (!u.startsWith("http")) u = "https://" + u;
+            Prefs.put(this, Prefs.SOUND_SITE, u);
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); } catch (Exception e) { toast("No browser found."); }
+        }));
+        final EditText cr = new EditText(this);
+        cr.setHint("Paste the attribution, e.g. “Calm Piano” by Artist — CC BY 4.0");
+        cr.setMinLines(2);
+        box.addView(cr);
+        final EditText link = new EditText(this);
+        link.setHint("Track page link (optional)");
+        link.setSingleLine(true);
+        link.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        box.addView(link);
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Add music from website")
+                .setView(box)
+                .setPositiveButton("Pick downloaded file", (d, w) -> {
+                    String s = site.getText().toString().trim();
+                    if (!s.isEmpty()) Prefs.put(this, Prefs.SOUND_SITE, s.startsWith("http") ? s : "https://" + s);
+                    String c = cr.getText().toString().trim().replaceAll("\\s*\\n+\\s*", " ");
+                    String l = link.getText().toString().trim();
+                    if (c.isEmpty()) { toast("Paste the attribution first — the site requires it."); return; }
+                    final String full = l.isEmpty() || c.contains(l) ? c : c + " — " + l;
+                    String bad = licenceProblem(c);
+                    if (bad == null) { pickWebsiteFile(full); return; }
+                    new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                            .setTitle("Check the licence")
+                            .setMessage(bad)
+                            .setPositiveButton("Use anyway", (d2, w2) -> pickWebsiteFile(full))
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void pickWebsiteFile(String credit) {
+        pendingCredit = credit;
+        Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        i.addCategory(Intent.CATEGORY_OPENABLE);
+        i.setType("audio/*");
+        startActivityForResult(i, REQ_MUSIC);
+    }
+
+    /** Licences that don't fit a monetized channel or a video edit. Null when the text looks fine. */
+    static String licenceProblem(String credit) {
+        String c = " " + credit.replaceAll("[^A-Za-z0-9]+", " ").toUpperCase(Locale.US) + " ";
+        if (c.contains(" NC ") || c.contains("NONCOMMERCIAL") || c.contains("NON COMMERCIAL"))
+            return "This licence says non-commercial (NC). A monetized channel is commercial use, so this track could cost you "
+                    + "your earnings or get a claim. Pick a CC BY or CC0 track instead.";
+        if (c.contains(" ND ") || c.contains("NODERIVATIVES") || c.contains("NO DERIVATIVES") || c.contains("NODERIVS"))
+            return "This licence says no derivatives (ND). Mixing it under a voice and cutting it to length may count as "
+                    + "changing it. A CC BY or CC0 track is safer.";
+        return null;
     }
 
     private void rerenderReview(Project p) {
@@ -871,6 +958,8 @@ public class MainActivity extends Activity {
         if (data.getClipData() != null) {
             for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());
         } else if (data.getData() != null) uris.add(data.getData());
+        final String credit = pendingCredit;
+        pendingCredit = null;
         ex.submit(() -> {
             int added = 0;
             String lastId = "";
@@ -895,6 +984,7 @@ public class MainActivity extends Activity {
                     }
                     String shown = name.replaceAll("\\.[A-Za-z0-9]{2,4}$", "");
                     MusicLib.add(this, id, shown, f.getAbsolutePath());
+                    if (credit != null) MusicLib.setCredit(this, id, credit);
                     lastId = id;
                     added++;
                 } catch (Exception ignored) { }
@@ -904,7 +994,7 @@ public class MainActivity extends Activity {
             ui.post(() -> {
                 if (cnt == 0) { toast("Could not read that file."); return; }
                 project.musicId = lid;
-                toast(cnt + " track" + (cnt > 1 ? "s" : "") + " added.");
+                toast(cnt + " track" + (cnt > 1 ? "s" : "") + " added" + (credit != null ? " with its credit." : "."));
                 rerenderReview(project);
             });
         });

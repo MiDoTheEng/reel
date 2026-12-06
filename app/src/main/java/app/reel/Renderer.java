@@ -141,12 +141,14 @@ final class Renderer {
             if (lk.style == Look.PHOTO) c.drawRect(0, 0, W, H, quoteShade());   // gradient for the top layout, flat shade for the centred one
             drawQuote(c, t, lk);
             drawHandle(c, t, lk);
+            drawMusicCredit(c, t, lk);
             return;
         }
         drawTop(c, t, idx, lk);
         for (int i = Math.max(0, idx - 1); i < Math.min(n, idx + 2); i++) drawBig(c, t, i);
         drawCaption(c, t, idx);
         drawHandle(c, t, lk);
+        drawMusicCredit(c, t, lk);
     }
 
     private Bg bg(int i) {
@@ -374,5 +376,22 @@ final class Renderer {
         float a = Util.ease((t - 0.3) / 0.8) * 0.6f;
         StaticLayout l = makeLayout(handle, 34, lk.text, MAX_W, 1.0f, false);
         blit(c, l, pr.type.equals("quote") ? H * 0.82f : H * 0.705f, a, 1f, 0);
+    }
+
+    private String creditText;
+
+    /** The music attribution, small and quiet under the handle, for the whole video (links stay in the description). */
+    private void drawMusicCredit(Canvas c, double t, Look.Scene lk) {
+        if (creditText == null) {
+            String m = pr.musicCredit == null ? "" : pr.musicCredit.replaceAll("https?://\\S+", "")
+                    .replaceAll("\\s*[—–-]\\s*$", "").replaceAll("\\s+", " ").trim();
+            if (m.length() > 110) m = m.substring(0, 107).trim() + "…";
+            creditText = m.isEmpty() ? "" : "♪ " + m;
+        }
+        if (creditText.isEmpty()) return;
+        float a = Util.ease((t - 0.3) / 0.8) * 0.7f;
+        StaticLayout l = makeLayout(creditText, 26, lk.text, MAX_W, 1.0f, true);
+        float y = (pr.type.equals("quote") ? H * 0.82f : H * 0.705f) + (handle.isEmpty() ? 0 : 52);
+        blit(c, l, y, a, 1f, 0);
     }
 }
