@@ -333,7 +333,7 @@ public class MainActivity extends Activity {
                     quoteCands = res;
                     saveQuotes(lang, q);
                     stat.setText("Updated " + date(System.currentTimeMillis()) + "."
-                            + (Ai.lastQuotesSearched ? "" : "\nGoogle Search quota is used up, so attributions are NOT verified — check each one."));
+                            + (Ai.lastQuotesSearched ? "" : "\nQuick mode: no web search (saves your Google quota), so check who said each quote."));
                     renderQuotes(list, res, lang);
                 });
             } catch (Throwable e) {
@@ -390,7 +390,7 @@ public class MainActivity extends Activity {
             t.topic = q.quote;
             t.lang = lang;
             boolean made = Generator.lastMade(this, t.id()) > 0;
-            cv.addView(label(made ? "✓ You already made this" : q.verified ? "✓ Attribution confirmed by search" : "Not confirmed — check it yourself",
+            cv.addView(label(made ? "✓ You already made this" : q.verified ? "✓ Attribution confirmed by search" : "Not checked online — verify who said it",
                     12, made ? AMBER : q.verified ? GREEN : AMBER));
             TextView tv = label("“" + q.quote + "”", ar ? 19 : 17, TXT);
             tv.setPadding(0, dp(4), 0, dp(2));
@@ -848,7 +848,7 @@ public class MainActivity extends Activity {
                     if (!screen.equals("ideas")) return;
                     storeIdeas(lang, type, ideas);
                     stat.setText("Updated " + date(System.currentTimeMillis()) + ". Tap “Use this idea” to start a video."
-                            + (Ai.lastIdeasSearched ? "" : "\nGoogle Search quota is used up, so these come from the model's own knowledge and may not be current."));
+                            + (Ai.lastIdeasSearched ? "" : "\nQuick mode: no web search (saves your Google quota), so topics come from the model's knowledge."));
                     renderIdeas(list, ideas, lang);
                 });
             } catch (Throwable e) {

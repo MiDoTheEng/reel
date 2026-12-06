@@ -185,7 +185,7 @@ final class Ai {
         return candidateText(resp);
     }
 
-    static volatile boolean lastIdeasSearched = true;
+    static volatile boolean lastIdeasSearched = false;
 
     static final class Idea {
         String topic = "", why = "", type = "auto";
@@ -207,7 +207,7 @@ final class Ai {
         pr.append("Use Google Search to find (1) what people are talking about, searching for and watching in the last few days: news, sport, "
                 + "science, tech, culture, and (2) strong evergreen stories: what happened on this day in history, surprising true stories, "
                 + "big discoveries and mysteries.\n");
-        pr.append("Return 12 ideas: about 7 current ones (\"hot\": true) and about 5 evergreen ones (\"hot\": false), as varied as possible.\n");
+        pr.append("Return exactly 3 ideas: 2 current ones (\"hot\": true) and 1 evergreen one (\"hot\": false), as varied as possible.\n");
         if (!type.equals("auto") && !type.isEmpty())
             pr.append("Every idea must be of the type \"").append(type).append("\".\n");
         pr.append("Rules: each idea is one specific event or story that can be explained accurately in about 40 seconds and is confirmed by "
@@ -226,19 +226,17 @@ final class Ai {
             .put("contents", new JSONArray().put(new JSONObject()
                 .put("role", "user")
                 .put("parts", new JSONArray().put(new JSONObject().put("text", pr.toString())))))
-            .put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())))
-            .put("generationConfig", new JSONObject().put("temperature", 0.8));
+            .put("generationConfig", new JSONObject().put("temperature", 0.8).put("maxOutputTokens", 2048));
 
         Map<String, String> h = new HashMap<>();
         h.put("Content-Type", "application/json; charset=utf-8");
         h.put("x-goog-api-key", key);
         LinkedHashSet<String> models = new LinkedHashSet<>();
-        models.add(Prefs.s(c, Prefs.GEM_TEXT_MODEL));
-        models.add("gemini-flash-latest");
         models.add("gemini-flash-lite-latest");
+        models.add("gemini-flash-latest");
         String resp = null;
         Exception last = null;
-        lastIdeasSearched = true;
+        lastIdeasSearched = false;
         for (String m : models) {
             String url = "https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent";
             try {
@@ -307,7 +305,7 @@ final class Ai {
         List<String> tags = new ArrayList<>();
         boolean verified = true, adSafe = true;
     }
-    static volatile boolean lastQuotesSearched = true;
+    static volatile boolean lastQuotesSearched = false;
 
     /** Finds real, verified quotes by famous people (Google Search checks who actually said them). */
     static List<QuoteCand> quotes(Context c, String lang, String query, List<String> avoid) throws Exception {
@@ -319,10 +317,10 @@ final class Ai {
         pr.append("Today's date is ").append(LocalDate.now()).append(". You help the creator of a YouTube Shorts channel of famous quotes. ")
           .append("The audience is ").append(ar ? "Arabic-speaking" : "English-speaking").append(".\n");
         if (query == null || query.trim().isEmpty())
-            pr.append("Choose 8 powerful, well-known quotes by DIFFERENT famous people (writers, scientists, leaders, philosophers, athletes, artists), varied in theme.\n");
+            pr.append("Choose exactly 3 powerful, well-known quotes by DIFFERENT famous people (writers, scientists, leaders, philosophers, athletes, artists), varied in theme.\n");
         else
-            pr.append("Find 8 powerful quotes about or by: ").append(query.trim()).append(". If it is a person, all quotes are by that person.\n");
-        pr.append("Every quote must be genuinely attributed: use Google Search to confirm that this person really said or wrote it, and prefer ")
+            pr.append("Find exactly 3 powerful quotes about or by: ").append(query.trim()).append(". If it is a person, all quotes are by that person.\n");
+        pr.append("Every quote must be genuinely attributed: only use quotes you are certain this person really said or wrote, and prefer ")
           .append("quotes with a known source (book, speech, interview, year). Skip anything that is a commonly misattributed internet quote. ")
           .append("Each quote is written in ").append(L).append(" (if the original is in another language, use a well-known faithful translation) and is 6 to 30 words. ")
           .append("No hate, sexual content, graphic violence or hot partisan politics (advertisers limit ads there). Do not repeat these quotes:\n");
@@ -348,18 +346,16 @@ final class Ai {
             .put("contents", new JSONArray().put(new JSONObject()
                 .put("role", "user")
                 .put("parts", new JSONArray().put(new JSONObject().put("text", pr.toString())))))
-            .put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())))
-            .put("generationConfig", new JSONObject().put("temperature", 0.8));
+            .put("generationConfig", new JSONObject().put("temperature", 0.8).put("maxOutputTokens", 2048));
         Map<String, String> h = new HashMap<>();
         h.put("Content-Type", "application/json; charset=utf-8");
         h.put("x-goog-api-key", key);
         LinkedHashSet<String> models = new LinkedHashSet<>();
-        models.add(Prefs.s(c, Prefs.GEM_TEXT_MODEL));
-        models.add("gemini-flash-latest");
         models.add("gemini-flash-lite-latest");
+        models.add("gemini-flash-latest");
         String resp = null;
         Exception last = null;
-        lastQuotesSearched = true;
+        lastQuotesSearched = false;
         for (String m : models) {
             String url = "https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent";
             try {
