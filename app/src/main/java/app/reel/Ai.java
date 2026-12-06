@@ -157,6 +157,34 @@ final class Ai {
     // ------------------------------------------------------------------ ideas
 
     /** False when the last ideas request had to skip Google Search (quota), so the list may not be current. */
+
+    /** Text of the first candidate (thought parts skipped), or "" when there is none. */
+    private static String candidateText(String resp) {
+        try {
+            JSONArray cands = new JSONObject(resp).optJSONArray("candidates");
+            if (cands == null || cands.length() == 0) return "";
+            JSONObject content = cands.getJSONObject(0).optJSONObject("content");
+            JSONArray parts = content == null ? null : content.optJSONArray("parts");
+            if (parts == null) return "";
+            StringBuilder txt = new StringBuilder();
+            for (int i = 0; i < parts.length(); i++) {
+                JSONObject part = parts.getJSONObject(i);
+                if (part.optBoolean("thought", false)) continue;
+                txt.append(part.optString("text", ""));
+            }
+            return txt.toString();
+        } catch (Exception e) { return ""; }
+    }
+
+    /** The answer contained no usable JSON: ask once more without search, in strict JSON mode. */
+    private static String retryJson(String url, Map<String, String> h, JSONObject body) throws Exception {
+        JSONObject b = new JSONObject(body.toString());
+        b.remove("tools");
+        b.getJSONObject("generationConfig").put("responseMimeType", "application/json").put("maxOutputTokens", 8192);
+        String resp = new String(Net.post(url, h, b.toString().getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+        return candidateText(resp);
+    }
+
     static volatile boolean lastIdeasSearched = true;
 
     static final class Idea {
@@ -231,7 +259,12 @@ final class Ai {
             }
         }
         if (resp == null) throw last;
-
+        String t = candidateText(resp);
+        if (t.indexOf('{') < 0 || t.lastIndexOf('}') <= t.indexOf('{')) {
+            try { t = retryJson("https://generativelanguage.googleapis.com/v1beta/models/" + models.iterator().next() + ":generateContent", h, body); lastIdeasSearched = false; }
+            catch (Exception ignored) { }
+        }
+        if (false) {
         JSONArray cands = new JSONObject(resp).optJSONArray("candidates");
         if (cands == null || cands.length() == 0) throw new Exception("Gemini returned no ideas. Try again.");
         JSONObject content = cands.getJSONObject(0).optJSONObject("content");
@@ -243,9 +276,11 @@ final class Ai {
             if (part.optBoolean("thought", false)) continue;
             txt.append(part.optString("text", ""));
         }
-        String t = txt.toString();
+        t = txt.toString();
+        }
         int a = t.indexOf('{'), b = t.lastIndexOf('}');
-        if (a < 0 || b <= a) throw new Exception("The ideas could not be read. Try again.");
+        if (a < 0 || b <= a) throw new Exception("The ideas could not be read. Gemini answered: "
+                + (t.isEmpty() ? "(nothing)" : t.substring(0, Math.min(160, t.length()))));
         JSONArray arr = new JSONObject(t.substring(a, b + 1)).optJSONArray("ideas");
         List<Idea> out = new ArrayList<>();
         if (arr != null) for (int i = 0; i < arr.length(); i++) {
@@ -344,6 +379,12 @@ final class Ai {
             }
         }
         if (resp == null) throw last;
+        String t = candidateText(resp);
+        if (t.indexOf('{') < 0 || t.lastIndexOf('}') <= t.indexOf('{')) {
+            try { t = retryJson("https://generativelanguage.googleapis.com/v1beta/models/" + models.iterator().next() + ":generateContent", h, body); lastQuotesSearched = false; }
+            catch (Exception ignored) { }
+        }
+        if (false) {
         JSONArray cands = new JSONObject(resp).optJSONArray("candidates");
         if (cands == null || cands.length() == 0) throw new Exception("Gemini returned no quotes. Try again.");
         JSONObject content = cands.getJSONObject(0).optJSONObject("content");
@@ -355,9 +396,11 @@ final class Ai {
             if (part.optBoolean("thought", false)) continue;
             txt.append(part.optString("text", ""));
         }
-        String t = txt.toString();
+        t = txt.toString();
+        }
         int a = t.indexOf('{'), b = t.lastIndexOf('}');
-        if (a < 0 || b <= a) throw new Exception("The quotes could not be read. Try again.");
+        if (a < 0 || b <= a) throw new Exception("The quotes could not be read. Gemini answered: "
+                + (t.isEmpty() ? "(nothing)" : t.substring(0, Math.min(160, t.length()))));
         JSONArray arr = new JSONObject(t.substring(a, b + 1)).optJSONArray("quotes");
         List<QuoteCand> out = new ArrayList<>();
         if (arr != null) for (int i = 0; i < arr.length(); i++) {
