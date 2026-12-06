@@ -264,6 +264,129 @@ final class Ai {
         return out;
     }
 
+
+    // ------------------------------------------------------------------ quotes
+
+    static final class QuoteCand {
+        String quote = "", person = "", source = "", voice = "", title = "", portrait = "", theme = "";
+        List<String> tags = new ArrayList<>();
+        boolean verified = true, adSafe = true;
+    }
+    static volatile boolean lastQuotesSearched = true;
+
+    /** Finds real, verified quotes by famous people (Google Search checks who actually said them). */
+    static List<QuoteCand> quotes(Context c, String lang, String query, List<String> avoid) throws Exception {
+        String key = Prefs.s(c, Prefs.GEM_KEY);
+        if (key.isEmpty()) throw new Exception("Add your Gemini API key in Settings first.");
+        boolean ar = lang.equals("ar");
+        String L = ar ? "Arabic" : "English";
+        StringBuilder pr = new StringBuilder();
+        pr.append("Today's date is ").append(LocalDate.now()).append(". You help the creator of a YouTube Shorts channel of famous quotes. ")
+          .append("The audience is ").append(ar ? "Arabic-speaking" : "English-speaking").append(".\n");
+        if (query == null || query.trim().isEmpty())
+            pr.append("Choose 8 powerful, well-known quotes by DIFFERENT famous people (writers, scientists, leaders, philosophers, athletes, artists), varied in theme.\n");
+        else
+            pr.append("Find 8 powerful quotes about or by: ").append(query.trim()).append(". If it is a person, all quotes are by that person.\n");
+        pr.append("Every quote must be genuinely attributed: use Google Search to confirm that this person really said or wrote it, and prefer ")
+          .append("quotes with a known source (book, speech, interview, year). Skip anything that is a commonly misattributed internet quote. ")
+          .append("Each quote is written in ").append(L).append(" (if the original is in another language, use a well-known faithful translation) and is 6 to 30 words. ")
+          .append("No hate, sexual content, graphic violence or hot partisan politics (advertisers limit ads there). Do not repeat these quotes:\n");
+        int n = 0;
+        for (String s : avoid) { if (n++ >= 40) break; pr.append("- ").append(s.replace("\n", " ")).append("\n"); }
+        pr.append("\nReturn ONLY one JSON object (no markdown): {\"quotes\":[{\"quote\":..., \"person\":..., \"source\":..., \"died_year\":..., \"verified\":..., \"ad_safe\":..., ")
+          .append(ar ? "\"voice\":..., " : "")
+          .append("\"title\":..., \"hashtags\":[...], \"portrait_query\":..., \"theme_query\":...}]} where\n")
+          .append("\"quote\": the quote in ").append(L).append(";\n")
+          .append("\"person\": the person's name in ").append(L).append(";\n")
+          .append("\"source\": where it comes from (book, speech, year) in ").append(L).append(", or \"\" if unknown;\n")
+          .append("\"died_year\": the year the person died, or null if alive;\n")
+          .append("\"verified\": true only if search confirmed the attribution;\n")
+          .append("\"ad_safe\": true if it is advertiser-friendly;\n");
+        if (ar) pr.append("\"voice\": the same quote with FULL Arabic tashkeel (vowel marks) for the voice, with exactly the same words;\n");
+        pr.append("\"title\": a YouTube Shorts title in ").append(L).append(", at most 70 characters, including the person's name;\n")
+          .append("\"hashtags\": 3 to 5 hashtags without the # sign;\n")
+          .append("\"portrait_query\": the person's name in English if they died before 1960 (their photo is then public domain), otherwise \"\";\n")
+          .append("\"theme_query\": 2 to 4 English words describing a calm, beautiful photograph that matches the quote's mood (landscape, sky, sea, road, light), never people.\n");
+
+        JSONObject body = new JSONObject()
+            .put("contents", new JSONArray().put(new JSONObject()
+                .put("role", "user")
+                .put("parts", new JSONArray().put(new JSONObject().put("text", pr.toString())))))
+            .put("tools", new JSONArray().put(new JSONObject().put("google_search", new JSONObject())))
+            .put("generationConfig", new JSONObject().put("temperature", 0.8));
+        Map<String, String> h = new HashMap<>();
+        h.put("Content-Type", "application/json; charset=utf-8");
+        h.put("x-goog-api-key", key);
+        LinkedHashSet<String> models = new LinkedHashSet<>();
+        models.add(Prefs.s(c, Prefs.GEM_TEXT_MODEL));
+        models.add("gemini-flash-latest");
+        models.add("gemini-flash-lite-latest");
+        String resp = null;
+        Exception last = null;
+        lastQuotesSearched = true;
+        for (String m : models) {
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent";
+            try {
+                try {
+                    resp = new String(Net.post(url, h, body.toString().getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+                } catch (Net.HttpError e) {
+                    if (!(e.code == 400 || e.code == 429) || !body.has("tools")) throw e;
+                    JSONObject noSearch = new JSONObject(body.toString());
+                    noSearch.remove("tools");
+                    resp = new String(Net.post(url, h, noSearch.toString().getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
+                    lastQuotesSearched = false;
+                }
+                break;
+            } catch (Net.HttpError e) {
+                last = e;
+                if (!(Net.busy(e) || e.code == 404)) throw e;
+            }
+        }
+        if (resp == null) throw last;
+        JSONArray cands = new JSONObject(resp).optJSONArray("candidates");
+        if (cands == null || cands.length() == 0) throw new Exception("Gemini returned no quotes. Try again.");
+        JSONObject content = cands.getJSONObject(0).optJSONObject("content");
+        JSONArray parts = content == null ? null : content.optJSONArray("parts");
+        if (parts == null) throw new Exception("Gemini returned no quotes. Try again.");
+        StringBuilder txt = new StringBuilder();
+        for (int i = 0; i < parts.length(); i++) {
+            JSONObject part = parts.getJSONObject(i);
+            if (part.optBoolean("thought", false)) continue;
+            txt.append(part.optString("text", ""));
+        }
+        String t = txt.toString();
+        int a = t.indexOf('{'), b = t.lastIndexOf('}');
+        if (a < 0 || b <= a) throw new Exception("The quotes could not be read. Try again.");
+        JSONArray arr = new JSONObject(t.substring(a, b + 1)).optJSONArray("quotes");
+        List<QuoteCand> out = new ArrayList<>();
+        if (arr != null) for (int i = 0; i < arr.length(); i++) {
+            JSONObject o = arr.optJSONObject(i);
+            if (o == null) continue;
+            QuoteCand q = new QuoteCand();
+            q.quote = clean(o.optString("quote", ""));
+            q.person = clean(o.optString("person", ""));
+            if (q.quote.isEmpty() || q.person.isEmpty()) continue;
+            q.source = clean(o.optString("source", ""));
+            q.verified = o.optBoolean("verified", false) && lastQuotesSearched;
+            q.adSafe = o.optBoolean("ad_safe", true);
+            q.title = clean(o.optString("title", ""));
+            if (q.title.length() > 100) q.title = q.title.substring(0, 100);
+            String v = clean(o.optString("voice", ""));
+            q.voice = ar && !v.isEmpty() && Project.sameWords(q.quote, v) ? v : "";
+            JSONArray ht = o.optJSONArray("hashtags");
+            if (ht != null) for (int k = 0; k < ht.length() && q.tags.size() < 5; k++) {
+                String x = ht.optString(k, "").replace("#", "").trim().replaceAll("\\s+", "_");
+                if (!x.isEmpty()) q.tags.add(x);
+            }
+            int died = o.optInt("died_year", 9999);
+            q.portrait = died < 1960 ? clean(o.optString("portrait_query", "")) : "";
+            q.theme = clean(o.optString("theme_query", ""));
+            out.add(q);
+        }
+        if (out.isEmpty()) throw new Exception("Gemini returned no quotes. Try again.");
+        return out;
+    }
+
     private static String typeHint(String type) {
         switch (type) {
             case "history": return "History: a clear story of a historical event, with exact dates, cause and effect, and why it still matters.";

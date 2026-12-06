@@ -121,6 +121,7 @@ public class MainActivity extends Activity {
         if (screen.equals("progress")) return;
         if (screen.equals("compose")) super.onBackPressed();
         else if (screen.equals("result-history")) showLibrary();
+        else if (screen.equals("qreview")) showQuotes();
         else showCompose();
     }
 
@@ -207,11 +208,369 @@ public class MainActivity extends Activity {
             runWrite(p);
         }));
         gap(col, 10);
+        col.addView(btn("Quote videos — famous quotes with music", false, v -> {
+            Prefs.put(this, Prefs.DRAFT, topicF.getText().toString().trim());
+            showQuotes();
+        }));
+        gap(col, 10);
         LinearLayout row = row();
         row.addView(weight(btn("History", false, v -> showLibrary())));
         gapH(row, 10);
         row.addView(weight(btn("Clear", false, v -> { Prefs.put(this, Prefs.DRAFT, ""); showCompose(); })));
         col.addView(row);
+    }
+
+    // ================================================================== quotes
+
+    private List<Ai.QuoteCand> quoteCands = new ArrayList<>();
+    private EditText quoteF, personF, sourceF, searchF, ownQuoteF, ownPersonF;
+
+    private void showQuotes() {
+        screen = "quotes";
+        final String lang = Prefs.s(this, Prefs.LANG);
+        final boolean ar = lang.equals("ar");
+        LinearLayout col = page("Quote videos", false);
+        col.addView(label("Famous quotes, checked with Google Search, over a photo that matches the mood and music. "
+                + "Ask for a person or a theme, or leave it empty for a surprise.", 14, MUTE));
+        gap(col, 8);
+        col.addView(label(ar ? "Quote language: العربية (change it on the first screen)" : "Quote language: English (change it on the first screen)", 13, MUTE));
+        gap(col, 8);
+        searchF = field(ar ? "شخص أو موضوع (اختياري)…" : "A person or a theme (optional)…", ar, 1);
+        col.addView(searchF);
+        gap(col, 8);
+        final LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        final TextView stat = label("", 13, MUTE);
+        col.addView(btn("Find quotes", true, v -> fetchQuotes(list, stat, lang)));
+        gap(col, 8);
+        col.addView(stat);
+        gap(col, 8);
+        col.addView(list);
+        gap(col, 12);
+
+        LinearLayout own = card();
+        own.addView(label("Or type your own quote", 15, ACC));
+        gap(own, 6);
+        ownQuoteF = field(ar ? "الاقتباس" : "The quote", ar, 3);
+        own.addView(ownQuoteF);
+        gap(own, 6);
+        ownPersonF = field(ar ? "قاله…" : "Who said it", ar, 1);
+        own.addView(ownPersonF);
+        gap(own, 8);
+        own.addView(btn("Use this quote", false, v -> {
+            String q = ownQuoteF.getText().toString().trim(), who = ownPersonF.getText().toString().trim();
+            if (q.length() < 8 || who.isEmpty()) { toast("Type the quote and who said it."); return; }
+            Ai.QuoteCand qc = new Ai.QuoteCand();
+            qc.quote = q;
+            qc.person = who;
+            qc.title = who + (ar ? " — اقتباس" : " — Quote");
+            qc.theme = "peaceful landscape sky";
+            qc.verified = false;
+            startQuote(qc, lang);
+        }));
+        col.addView(own);
+
+        if (!quoteCands.isEmpty() && quoteCands.get(0) != null) renderQuotes(list, quoteCands, lang);
+        else if (Prefs.s(this, Prefs.GEM_KEY).isEmpty()) stat.setText("Add your Gemini API key in Settings first.");
+    }
+
+    private void fetchQuotes(LinearLayout list, TextView stat, String lang) {
+        if (Prefs.s(this, Prefs.GEM_KEY).isEmpty()) { toast("Add your Gemini API key first."); showSettings(); return; }
+        final String q = searchF.getText().toString().trim();
+        stat.setText("Searching for quotes and checking who really said them…");
+        final List<String> avoid = new ArrayList<>();
+        JSONArray h = Generator.history(this);
+        for (int i = Math.max(0, h.length() - 40); i < h.length(); i++) {
+            JSONObject e = h.optJSONObject(i);
+            if (e != null && e.optString("lang").equals(lang) && !e.optString("topic").isEmpty()) avoid.add(e.optString("topic"));
+        }
+        for (Ai.QuoteCand qc : quoteCands) avoid.add(qc.quote);
+        ex.submit(() -> {
+            try {
+                List<Ai.QuoteCand> res = Ai.quotes(this, lang, q, avoid);
+                ui.post(() -> {
+                    if (!screen.equals("quotes")) return;
+                    quoteCands = res;
+                    stat.setText("Updated " + date(System.currentTimeMillis()) + "."
+                            + (Ai.lastQuotesSearched ? "" : "\nGoogle Search quota is used up, so attributions are NOT verified — check each one."));
+                    renderQuotes(list, res, lang);
+                });
+            } catch (Throwable e) {
+                ui.post(() -> {
+                    if (screen.equals("quotes")) stat.setText("Could not get quotes right now.");
+                    error(e);
+                });
+            }
+        });
+    }
+
+    private void renderQuotes(LinearLayout list, List<Ai.QuoteCand> res, String lang) {
+        list.removeAllViews();
+        final boolean ar = lang.equals("ar");
+        for (Ai.QuoteCand q : res) {
+            LinearLayout cv = card();
+            Project t = new Project();
+            t.topic = q.quote;
+            t.lang = lang;
+            boolean made = Generator.lastMade(this, t.id()) > 0;
+            cv.addView(label(made ? "✓ You already made this" : q.verified ? "✓ Attribution confirmed by search" : "Not confirmed — check it yourself",
+                    12, made ? AMBER : q.verified ? GREEN : AMBER));
+            TextView tv = label("“" + q.quote + "”", ar ? 19 : 17, TXT);
+            tv.setPadding(0, dp(4), 0, dp(2));
+            tv.setTextDirection(ar ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
+            tv.setGravity(ar ? Gravity.RIGHT : Gravity.LEFT);
+            cv.addView(tv, new LinearLayout.LayoutParams(-1, -2));
+            TextView w = label("— " + q.person + (q.source.isEmpty() ? "" : " · " + q.source), 14, MUTE);
+            w.setTextDirection(ar ? View.TEXT_DIRECTION_RTL : View.TEXT_DIRECTION_LTR);
+            w.setGravity(ar ? Gravity.RIGHT : Gravity.LEFT);
+            cv.addView(w, new LinearLayout.LayoutParams(-1, -2));
+            gap(cv, 8);
+            cv.addView(btn("Make a video from this quote", false, v -> startQuote(q, lang)));
+            list.addView(cv);
+        }
+    }
+
+    private void startQuote(Ai.QuoteCand q, String lang) {
+        Project p = new Project();
+        p.type = "quote";
+        p.lang = lang;
+        p.length = "short";
+        p.topic = q.quote;
+        p.label = q.person;
+        p.source = q.source;
+        p.title = q.title;
+        p.description = "“" + q.quote + "”\n— " + q.person + (q.source.isEmpty() ? "" : " (" + q.source + ")");
+        p.tags = new ArrayList<>(q.tags);
+        p.adSafe = q.adSafe;
+        p.verified = q.verified;
+        p.checked = true;
+        p.scenes = new ArrayList<>();
+        p.scenes.add(new Project.Scene(q.quote, q.voice, ""));
+        project = p;
+        if (!Prefs.s(this, Prefs.PHOTOS).equals("1")) { showQuoteReview(); return; }
+        screen = "progress";
+        LinearLayout col = page("Finding photos", false);
+        col.addView(label("Looking for free-licence photos that match the quote…", 15, TXT));
+        ex.submit(() -> {
+            try { ImageFinder.findQuote(p, q.portrait, q.theme); } catch (Throwable ignored) { }
+            ui.post(this::showQuoteReview);
+        });
+    }
+
+    private void showQuoteReview() {
+        screen = "qreview";
+        final Project p = project;
+        final boolean ar = p.rtl();
+        LinearLayout col = page("Review the quote", false);
+        boolean blocked = false;
+        LinearLayout safe = card();
+        safe.addView(label("Earning protection", 17, ACC));
+        gap(safe, 6);
+        if (p.adSafe) safe.addView(status(GREEN, "Advertiser-friendly: yes."));
+        else { blocked = true; safe.addView(status(RED, "Advertiser-friendly: NO — choose another quote.")); }
+        if (p.verified) safe.addView(status(GREEN, "Attribution confirmed with Google Search."));
+        else safe.addView(status(AMBER, "Attribution not confirmed. Many quotes online are wrongly credited — check who said it before uploading."));
+        long last = Generator.lastMade(this, p.id());
+        if (last > 0) safe.addView(status(AMBER, "You already made this quote on " + date(last) + "."));
+        safe.addView(status(GREEN, "Quotes are short and uncopyrighted; photos are free-licence and credited automatically."));
+        col.addView(safe);
+        gap(col, 8);
+
+        LinearLayout cv = card();
+        cv.addView(label("Quote", 13, MUTE));
+        quoteF = field("", ar, 3);
+        quoteF.setText(p.scenes.get(0).text);
+        cv.addView(quoteF);
+        gap(cv, 6);
+        cv.addView(label("Who said it", 13, MUTE));
+        personF = field("", ar, 1);
+        personF.setText(p.label);
+        cv.addView(personF);
+        gap(cv, 6);
+        cv.addView(label("Source (optional)", 13, MUTE));
+        sourceF = field("", ar, 1);
+        sourceF.setText(p.source);
+        cv.addView(sourceF);
+        if (Prefs.s(this, Prefs.PHOTOS).equals("1")) addPhotoRow(cv, p.scenes.get(0));
+        col.addView(cv);
+        gap(col, 8);
+
+        addMusicPicker(col, p);
+        gap(col, 8);
+
+        LinearLayout cap = card();
+        cap.addView(label("YouTube title", 13, MUTE));
+        titleF = field("", ar, 1);
+        titleF.setText(p.title);
+        cap.addView(titleF);
+        gap(cap, 8);
+        cap.addView(label("Description (photo and music credits are added automatically)", 13, MUTE));
+        descF = field("", ar, 4);
+        descF.setText(p.description);
+        cap.addView(descF);
+        gap(cap, 8);
+        cap.addView(label("Hashtags (3–5, separated by spaces)", 13, MUTE));
+        tagsF = field("", ar, 1);
+        tagsF.setText(TextUtils.join(" ", p.tags));
+        cap.addView(tagsF);
+        col.addView(cap);
+        gap(col, 8);
+        labelF = null;
+        sceneFields.clear();
+
+        final boolean isBlocked = blocked;
+        Button go = btn(isBlocked ? "Blocked — see the red item" : "Make the video", true, v -> {
+            collectQuote();
+            if (isBlocked) { toast("This quote would limit your earnings — choose another."); return; }
+            if (p.scenes.get(0).text.length() < 8) { toast("The quote is too short."); return; }
+            if (p.title.trim().isEmpty()) { toast("Add a title."); return; }
+            startGenerate();
+        });
+        if (isBlocked) go.setAlpha(0.5f);
+        col.addView(go);
+        gap(col, 10);
+        col.addView(btn("Back to quotes", false, v -> { collectQuote(); showQuotes(); }));
+    }
+
+    private void collectQuote() {
+        Project p = project;
+        if (p == null || p.scenes.isEmpty()) return;
+        if (quoteF != null && screen.equals("qreview")) {
+            Project.Scene s = p.scenes.get(0);
+            String nt = quoteF.getText().toString().trim();
+            if (!nt.equals(s.text)) s.voice = "";
+            s.text = nt;
+            p.topic = nt;
+            p.label = personF.getText().toString().trim();
+            p.source = sourceF.getText().toString().trim();
+        }
+        if (titleF != null) p.title = titleF.getText().toString().trim();
+        if (descF != null) p.description = descF.getText().toString().trim();
+        if (tagsF != null) {
+            List<String> t = new ArrayList<>();
+            for (String s : tagsF.getText().toString().split("[\\s,،]+")) {
+                s = s.replace("#", "").trim();
+                if (!s.isEmpty() && t.size() < 5) t.add(s);
+            }
+            p.tags = t;
+        }
+    }
+
+    // ---------------- music picker (generated music, or tracks added from the device)
+
+    private static final int REQ_MUSIC = 77;
+
+    private void addMusicPicker(LinearLayout col, Project p) {
+        LinearLayout cv = card();
+        cv.addView(label("Music", 15, ACC));
+        gap(cv, 4);
+        cv.addView(label("Tracks you add are used as they are. YouTube cannot be downloaded from inside Reel: download tracks from "
+                + "YouTube Studio → Audio Library (prefer “no attribution required”) and add them here.", 12, MUTE));
+        gap(cv, 6);
+        final JSONArray lib = MusicLib.all(this);
+        final List<String> ids = new ArrayList<>(), names = new ArrayList<>();
+        ids.add(""); names.add("Default (Settings)");
+        ids.add("gen"); names.add("Generated music (original)");
+        if (lib.length() > 0) { ids.add("rand"); names.add("Random from my library"); }
+        for (int i = 0; i < lib.length(); i++) {
+            JSONObject o = lib.optJSONObject(i);
+            if (o == null) continue;
+            ids.add(o.optString("id")); names.add("♪ " + o.optString("name"));
+        }
+        int sel = Math.max(0, ids.indexOf(p.musicId));
+        Spinner sp = spinner(names.toArray(new String[0]), names.get(sel));
+        sp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) { p.musicId = ids.get(pos); }
+            @Override public void onNothingSelected(AdapterView<?> a) { }
+        });
+        cv.addView(sp);
+        gap(cv, 6);
+        LinearLayout br = row();
+        br.addView(weight(small("Add music from device", v -> {
+            if (p.type.equals("quote")) collectQuote(); else collect();
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("audio/*");
+            i.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
+            startActivityForResult(i, REQ_MUSIC);
+        })));
+        if (!p.musicId.isEmpty() && !p.musicId.equals("rand") && !p.musicId.equals("gen") && MusicLib.find(this, p.musicId) != null) {
+            gapH(br, 6);
+            final String tid = p.musicId;
+            br.addView(weight(small("Credit", v -> askCredit(tid, p))));
+            gapH(br, 6);
+            br.addView(weight(small("Remove", v -> {
+                MusicLib.remove(this, tid);
+                p.musicId = "";
+                rerenderReview(p);
+            })));
+        }
+        cv.addView(br);
+        col.addView(cv);
+    }
+
+    private void askCredit(String id, Project p) {
+        final EditText f = new EditText(this);
+        f.setHint("e.g. Track name — Artist (leave empty if none is required)");
+        JSONObject o = MusicLib.find(this, id);
+        if (o != null) f.setText(o.optString("credit"));
+        new AlertDialog.Builder(this, AlertDialog.THEME_DEVICE_DEFAULT_DARK)
+                .setTitle("Music credit for the description")
+                .setView(f)
+                .setPositiveButton("Save", (d, w) -> MusicLib.setCredit(this, id, f.getText().toString()))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void rerenderReview(Project p) {
+        if (p.type.equals("quote")) showQuoteReview(); else showReview();
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_MUSIC || res != Activity.RESULT_OK || data == null || project == null) return;
+        final List<Uri> uris = new ArrayList<>();
+        if (data.getClipData() != null) {
+            for (int i = 0; i < data.getClipData().getItemCount(); i++) uris.add(data.getClipData().getItemAt(i).getUri());
+        } else if (data.getData() != null) uris.add(data.getData());
+        ex.submit(() -> {
+            int added = 0;
+            String lastId = "";
+            for (Uri u : uris) {
+                try {
+                    String name = "track";
+                    try (android.database.Cursor cu = getContentResolver().query(u, null, null, null, null)) {
+                        if (cu != null && cu.moveToFirst()) {
+                            int ix = cu.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME);
+                            if (ix >= 0) name = cu.getString(ix);
+                        }
+                    }
+                    String id = Util.sha1(name + System.nanoTime()).substring(0, 10);
+                    java.io.File dir = new java.io.File(getFilesDir(), "music");
+                    dir.mkdirs();
+                    java.io.File f = new java.io.File(dir, id + ".bin");
+                    try (java.io.InputStream in = getContentResolver().openInputStream(u);
+                         java.io.OutputStream out = new java.io.FileOutputStream(f)) {
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while (in != null && (n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    }
+                    String shown = name.replaceAll("\\.[A-Za-z0-9]{2,4}$", "");
+                    MusicLib.add(this, id, shown, f.getAbsolutePath());
+                    lastId = id;
+                    added++;
+                } catch (Exception ignored) { }
+            }
+            final int cnt = added;
+            final String lid = lastId;
+            ui.post(() -> {
+                if (cnt == 0) { toast("Could not read that file."); return; }
+                project.musicId = lid;
+                toast(cnt + " track" + (cnt > 1 ? "s" : "") + " added.");
+                rerenderReview(project);
+            });
+        });
     }
 
     // ================================================================== ideas
@@ -381,6 +740,7 @@ public class MainActivity extends Activity {
     }
 
     private void showReview() {
+        if (project.type.equals("quote")) { showQuoteReview(); return; }
         screen = "review";
         final Project p = project;
         final boolean ar = p.rtl();
@@ -443,6 +803,8 @@ public class MainActivity extends Activity {
             col.addView(cv);
         }
 
+        addMusicPicker(col, p);
+        gap(col, 6);
         LinearLayout cap = card();
         cap.addView(label("Top label (shown during the video)", 13, MUTE));
         labelF = field("", ar, 1);
@@ -555,6 +917,7 @@ public class MainActivity extends Activity {
     private void collect() {
         Project p = project;
         if (p == null) return;
+        if (p.type.equals("quote")) { collectQuote(); return; }
         for (int i = 0; i < sceneFields.size() && i < p.scenes.size(); i++) {
             Project.Scene s = p.scenes.get(i);
             String nt = sceneFields.get(i)[0].getText().toString().trim();

@@ -48,6 +48,31 @@ final class ImageFinder {
         return found;
     }
 
+    /** Quote videos: portraits first (only given for people who died long ago), then photos that match the quote's mood. */
+    static void findQuote(Project p, String portraitQ, String themeQ) {
+        Project.Scene s = p.scenes.get(0);
+        s.cands = new ArrayList<>();
+        s.pick = -1;
+        s.imageQuery = themeQ;
+        HashSet<String> used = new HashSet<>();
+        String[] qs = {portraitQ, themeQ};
+        int[] limit = {3, 4};
+        for (int k = 0; k < 2; k++) {
+            if (qs[k] == null || qs[k].isEmpty()) continue;
+            try {
+                int added = 0;
+                for (Project.Cand cd : search(qs[k], used)) {
+                    if (added >= limit[k]) break;
+                    s.cands.add(cd);
+                    used.add(cd.url);
+                    added++;
+                }
+            } catch (Exception ignored) { }
+            try { Thread.sleep(250); } catch (InterruptedException ie) { break; }
+        }
+        if (!s.cands.isEmpty()) s.pick = 0;
+    }
+
     private static List<Project.Cand> search(String q, HashSet<String> used) throws Exception {
         String url = "https://api.openverse.org/v1/images/?q=" + URLEncoder.encode(q, "UTF-8")
                 + "&license=cc0,pdm,by&mature=false&page_size=20";

@@ -69,6 +69,7 @@ final class Look {
         switch (type) {
             case "history": return new int[]{PARCH, DUNES, NIGHT, SILK, GEO};
             case "news": return new int[]{RINGS, GRID, GEO, SILK, NIGHT};
+            case "quote": return new int[]{NIGHT, PARCH, GEO, DUNES, SILK, RINGS};
             case "football": return new int[]{BOKEH, GRID, RINGS, DUNES, SILK};
             default: return new int[]{NIGHT, PARCH, GEO, BOKEH, DUNES, SILK, RINGS, GRID};
         }

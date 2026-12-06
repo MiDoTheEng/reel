@@ -24,6 +24,7 @@ final class Prefs {
     static final String LENGTH = "length";              // last used length
     static final String DRAFT = "draft";                // last topic typed
     static final String HISTORY = "history";            // JSON array of made videos
+    static final String MUSIC = "musicLib";              // JSON array: music tracks the person added from the device
     static final String PHOTOS = "photos";              // "1" = add free-licence photos
     static final String IDEAS = "ideas";                // cached list of video ideas (JSON)
     static final String RECIPES = "recipes";            // recent look signatures, to never repeat a look

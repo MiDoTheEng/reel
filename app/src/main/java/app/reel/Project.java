@@ -34,6 +34,9 @@ final class Project {
 
     String topic = "", lang = "ar", type = "auto", length = "normal";
     String label = "", title = "", description = "";
+    String source = "";          // quote videos: the book, speech or year the quote comes from
+    String musicId = "";         // "" = default sound from Settings, "gen" = generated music, "rand" = random track, else a library track id
+    String musicCredit = "";     // credit line of the library track used in the last render
     List<Scene> scenes = new ArrayList<>();
     List<String> tags = new ArrayList<>();
     List<String> sources = new ArrayList<>();
@@ -82,6 +85,10 @@ final class Project {
             StringBuilder sb = new StringBuilder(lang.equals("ar") ? "الصور:" : "Images:");
             for (String c : credits) sb.append("\n- ").append(c);
             d = d.isEmpty() ? sb.toString() : d + "\n" + sb;
+        }
+        if (!musicCredit.isEmpty()) {
+            String m = (lang.equals("ar") ? "الموسيقى: " : "Music: ") + musicCredit;
+            d = d.isEmpty() ? m : d + "\n" + m;
         }
         String h = hashtagLine();
         return h.isEmpty() ? d : d + "\n\n" + h;
@@ -132,7 +139,7 @@ final class Project {
              .put("label", label).put("title", title).put("description", description)
              .put("scenes", sc).put("tags", new JSONArray(tags)).put("sources", new JSONArray(sources))
              .put("adSafe", adSafe).put("adIssue", adIssue).put("sensitive", sensitive)
-             .put("verified", verified).put("note", note);
+             .put("verified", verified).put("note", note).put("src", source).put("mu", musicId);
             return j;
         } catch (Exception e) {
             return new JSONObject();
@@ -176,6 +183,8 @@ final class Project {
         p.sensitive = j.optString("sensitive", "");
         p.verified = j.optBoolean("verified", true);
         p.note = j.optString("note", "");
+        p.source = j.optString("src", "");
+        p.musicId = j.optString("mu", "");
         p.checked = true;
         return p;
     }

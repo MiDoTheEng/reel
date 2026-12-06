@@ -220,6 +220,25 @@ final class AudioTools {
         return o;
     }
 
+    /** Fits a music track to the video: random start, loops if short, same loudness every time, lowered under the voice. */
+    static float[] fromTrack(float[] m, int n, long seed, float[] voiceEnv) {
+        float[] o = new float[n];
+        if (m == null || m.length == 0) return o;
+        int start = m.length > n ? new Random(seed).nextInt(m.length - n + 1) : 0;
+        double s = 0;
+        for (float v : m) s += v * v;
+        double rms = Math.sqrt(s / m.length);
+        float g = rms > 0.0005 ? (float) (0.25 / rms) : 1f;
+        int win = SR / 50;
+        for (int i = 0; i < n; i++) {
+            float duck = 1f;
+            if (voiceEnv != null) duck = 1f - 0.55f * voiceEnv[Math.min(voiceEnv.length - 1, i / win)];
+            float v = m[(start + i) % m.length] * g * duck;
+            o[i] = Math.max(-1f, Math.min(1f, v));
+        }
+        return o;
+    }
+
     /** Original background sound, generated fresh for every video (no copyrighted music, ever). */
     static float[] ambience(String type, int n, long seed) {
         float[] o = new float[n];

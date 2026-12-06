@@ -93,7 +93,8 @@ final class Generator {
         }
         Random r = new Random(look.seed);
         Timeline tl = new Timeline();
-        double t = 0.12;   // speech from the first moment: no intro
+        boolean quote = pr.type.equals("quote");
+        double t = quote ? 0.8 : 0.12;   // speech from the first moment: no intro (quotes get a short beat to read the first words)
         for (int i = 0; i < n; i++) {
             float[] x = clips.get(i);
             Timeline.Seg s = new Timeline.Seg();
@@ -105,7 +106,8 @@ final class Generator {
             t = s.end;
             if (i + 1 < n) t += 0.28 + r.nextDouble() * 0.14;
         }
-        double total = t + 0.9;
+        double total = t + (quote ? 2.4 : 0.9);
+        if (quote) total = Math.max(total, 10);
         if (total > MAX_SECONDS)
             throw new Exception("This would be " + (int) total + " seconds — too long for a Short. Remove some scenes.");
         tl.finish(total);
@@ -123,9 +125,27 @@ final class Generator {
         for (int i = 1; i < n; i++)
             AudioTools.whoosh(mix, (int) (tl.segs.get(i).sceneStart * AudioTools.SR), look.seed + i, 0.05f);
         String amb = Prefs.s(c, Prefs.AMBIENCE);
-        float[] bg = amb.equals("music") ? AudioTools.music(total_n, look.seed, AudioTools.envelope(mix))
-                : AudioTools.ambience(amb, total_n, look.seed);
-        float level = amb.equals("music") ? 0.11f : amb.equals("wind") ? 0.05f : 0.04f;
+        float[] bg = null;
+        float level = 0.11f;
+        pr.musicCredit = "";
+        String mid = pr.musicId == null ? "" : pr.musicId;
+        if (!mid.isEmpty() && !mid.equals("gen")) {
+            try {
+                org.json.JSONObject tr = mid.equals("rand") ? MusicLib.random(c) : MusicLib.find(c, mid);
+                if (tr != null) {
+                    float[] raw = AudioDecoder.decode(tr.optString("path"), 240);
+                    bg = AudioTools.fromTrack(raw, total_n, look.seed, AudioTools.envelope(mix));
+                    level = 0.14f;
+                    pr.musicCredit = tr.optString("credit", "");
+                }
+            } catch (Exception e) { bg = null; }
+        }
+        if (bg == null) {
+            boolean gen = mid.equals("gen") || amb.equals("music") || !mid.isEmpty();
+            bg = gen ? AudioTools.music(total_n, look.seed, AudioTools.envelope(mix))
+                    : AudioTools.ambience(amb, total_n, look.seed);
+            level = gen ? 0.11f : amb.equals("wind") ? 0.05f : 0.04f;
+        }
         int fadeIn = AudioTools.SR, fadeOut = (int) (AudioTools.SR * 1.1);
         for (int i = 0; i < total_n; i++) {
             float env = Math.min(1f, (float) i / fadeIn) * Math.min(1f, (float) (total_n - i) / fadeOut);

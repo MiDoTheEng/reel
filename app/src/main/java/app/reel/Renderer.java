@@ -137,6 +137,12 @@ final class Renderer {
         c.drawRect(0, 0, W, H, grain);
 
         Look.Scene lk = look.scenes.get(idx);
+        if (pr.type.equals("quote")) {
+            if (lk.style == Look.PHOTO) c.drawRect(0, 0, W, H, quoteShade());
+            drawQuote(c, t, lk);
+            drawHandle(c, t, lk);
+            return;
+        }
         drawTop(c, t, idx, lk);
         for (int i = Math.max(0, idx - 1); i < Math.min(n, idx + 2); i++) drawBig(c, t, i);
         drawCaption(c, t, idx);
@@ -271,10 +277,50 @@ final class Renderer {
         blit(c, l, top, a, scale, dy);
     }
 
+    private Paint quoteShadePaint;
+
+    private Paint quoteShade() {
+        if (quoteShadePaint == null) {
+            quoteShadePaint = new Paint();
+            quoteShadePaint.setColor(0x73000000);
+        }
+        return quoteShadePaint;
+    }
+
+    /** Quote layout: a big opening mark, the quote itself, then an accent bar and the name of who said it. */
+    private void drawQuote(Canvas c, double t, Look.Scene lk) {
+        String q = pr.scenes.get(0).text;
+        StaticLayout l = fit(q, 86 * look.fontScale, 40, 10, lk.text, 1.25f);
+        StaticLayout mark = makeLayout("\u201C", 260 * look.fontScale, lk.accent, MAX_W, 1.0f, false);
+        StaticLayout who = pr.label.isEmpty() ? null : fit(pr.label, 56 * look.fontScale, 32, 2, lk.accent, 1.15f);
+        StaticLayout src = pr.source.isEmpty() ? null : makeLayout(pr.source, 36, lk.text, MAX_W, 1.1f, false);
+        float gap = 40;
+        float total = mark.getHeight() * 0.55f + l.getHeight() + gap + 8 + gap
+                + (who == null ? 0 : who.getHeight()) + (src == null ? 0 : src.getHeight() + 10);
+        float top = H * 0.44f - total / 2f;
+
+        double in = (t - 0.15) / 0.7;
+        blit(c, mark, top - mark.getHeight() * 0.2f, Util.ease(in), 0.8f + 0.2f * Util.ease(in), 0);
+        float qTop = top + mark.getHeight() * 0.55f;
+        double qin = (t - 0.35) / 0.9;
+        blit(c, l, qTop, Util.ease(qin), 1f, 36f * (1f - Util.ease(qin)));
+
+        float y = qTop + l.getHeight() + gap;
+        double win = (t - 1.1) / 0.6;
+        float bw = 150 * Util.ease(win);
+        fill.setColor(Bg.wa(lk.accent, 230));
+        rect.set(CX - bw / 2, y, CX + bw / 2, y + 8);
+        c.drawRoundRect(rect, 4, 4, fill);
+        y += 8 + gap;
+        double nin = (t - 1.2) / 0.7;
+        if (who != null) { blit(c, who, y, Util.ease(nin), 1f, 20f * (1f - Util.ease(nin))); y += who.getHeight(); }
+        if (src != null) blit(c, src, y + 10, Util.ease(nin) * 0.8f, 1f, 0);
+    }
+
     private void drawHandle(Canvas c, double t, Look.Scene lk) {
         if (handle.isEmpty()) return;
         float a = Util.ease((t - 0.3) / 0.8) * 0.6f;
         StaticLayout l = makeLayout(handle, 34, lk.text, MAX_W, 1.0f, false);
-        blit(c, l, H * 0.705f, a, 1f, 0);
+        blit(c, l, pr.type.equals("quote") ? H * 0.82f : H * 0.705f, a, 1f, 0);
     }
 }
