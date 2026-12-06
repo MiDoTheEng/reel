@@ -37,6 +37,9 @@ final class Project {
     String bookTitle = "";       // quote videos: English title of the book, to look for a free cover
     List<Cand> coverCands = new ArrayList<>();
     int coverPick = -1;
+    int coverSize = 360;         // cover height in video pixels
+    int coverFrame = 0;          // 0 none, 1 white, 2 gold, 3 black, 4 accent colour
+    String fontSpec = "";        // "" = chosen automatically, else a Look font spec
     String coverLocal = "";      // a cover image the person added from the device
     String coverPath = "";       // cover file used by the renderer
     String source = "";          // quote videos: the book, speech or year the quote comes from

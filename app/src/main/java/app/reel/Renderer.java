@@ -340,15 +340,24 @@ final class Renderer {
         if (cover == null) return;
         double in = (t - 1.5) / 0.6;
         if (in <= 0) return;
-        float h = 360f, w = h * cover.getWidth() / cover.getHeight();
-        if (w > 300) { w = 300; h = w * cover.getHeight() / cover.getWidth(); }
+        float h = Math.max(140, Math.min(560, pr.coverSize)), w = h * cover.getWidth() / cover.getHeight();
+        if (w > 640) { w = 640; h = w * cover.getHeight() / cover.getWidth(); }
+        int fcol = pr.coverFrame == 1 ? 0xFFFFFFFF : pr.coverFrame == 2 ? 0xFFD9B26A : pr.coverFrame == 3 ? 0xFF000000
+                : pr.coverFrame == 4 ? look.scenes.get(0).accent : 0;
+        float fw = fcol == 0 ? 0 : 14;
+        w = Math.min(w, 640); 
         float a = Util.ease(in);
         float x0 = CX - w / 2f;
         fill.setColor(Bg.wa(0xFF000000, (int) (120 * a)));
-        rect.set(x0 + 8, y + 10, x0 + w + 8, y + h + 10);
+        rect.set(x0 - fw + 8, y - fw + 10, x0 + w + fw + 8, y + h + fw + 10);
         c.drawRoundRect(rect, 10, 10, fill);
         layerPaint.setAlpha((int) (255 * a));
-        int save = c.saveLayer(x0 - 4, y - 4, x0 + w + 4, y + h + 4, layerPaint);
+        int save = c.saveLayer(x0 - fw - 4, y - fw - 4, x0 + w + fw + 4, y + h + fw + 4, layerPaint);
+        if (fw > 0) {
+            fill.setColor(fcol);
+            rect.set(x0 - fw, y - fw, x0 + w + fw, y + h + fw);
+            c.drawRoundRect(rect, 12, 12, fill);
+        }
         android.graphics.Path clip = new android.graphics.Path();
         rect.set(x0, y, x0 + w, y + h);
         clip.addRoundRect(rect, 10, 10, android.graphics.Path.Direction.CW);

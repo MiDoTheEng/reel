@@ -132,7 +132,7 @@ final class Look {
         return best;
     }
 
-    private static float scale(String f) {
+    static float scale(String f) {
         if (f.contains("MarkaziText")) return 1.12f;
         if (f.contains("ElMessiri") || f.contains("ReemKufi")) return 0.94f;
         if (f.contains("condensed")) return 1.08f;

@@ -443,6 +443,19 @@ public class MainActivity extends Activity {
 
         addCoverRow(col, p);
         gap(col, 8);
+        LinearLayout fcv = card();
+        fcv.addView(label("Quote font", 15, ACC));
+        final String[] fnames = {"Automatic", "El Messiri", "Reem Kufi", "Markazi", "Amiri (classic)", "Scheherazade", "Bold sans", "Bold serif"};
+        final String[] fspecs = {"", "a:ElMessiri.ttf:700", "a:ReemKufi.ttf:700", "a:MarkaziText.ttf:700", "a:Amiri-Bold.ttf",
+                "a:ScheherazadeNew-Bold.ttf", "s:sans-serif-black", "s:serif:bold"};
+        Spinner fsp = spinner(fnames, fnames[Math.max(0, Arrays.asList(fspecs).indexOf(p.fontSpec))]);
+        fsp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) { p.fontSpec = fspecs[pos]; }
+            @Override public void onNothingSelected(AdapterView<?> a) { }
+        });
+        fcv.addView(fsp);
+        col.addView(fcv);
+        gap(col, 8);
         addMusicPicker(col, p);
         gap(col, 8);
 
@@ -506,6 +519,27 @@ public class MainActivity extends Activity {
                     + "”. Most covers are copyrighted, so add one yourself only if you may use it.", 12, MUTE));
         }
         gap(cv, 6);
+        if (local || cd != null) {
+            cv.addView(label("Size", 13, MUTE));
+            android.widget.SeekBar sb = new android.widget.SeekBar(this);
+            sb.setMax(400);
+            sb.setProgress(p.coverSize - 160);
+            sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean u) { p.coverSize = 160 + v; }
+                @Override public void onStartTrackingTouch(android.widget.SeekBar s) { }
+                @Override public void onStopTrackingTouch(android.widget.SeekBar s) { }
+            });
+            cv.addView(sb);
+            cv.addView(label("Frame around the picture", 13, MUTE));
+            String[] fr = {"None", "White", "Gold", "Black", "Accent colour"};
+            Spinner fs = spinner(fr, fr[Math.max(0, Math.min(4, p.coverFrame))]);
+            fs.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+                @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) { p.coverFrame = pos; }
+                @Override public void onNothingSelected(AdapterView<?> a) { }
+            });
+            cv.addView(fs);
+            gap(cv, 6);
+        }
         LinearLayout br = row();
         if (p.coverCands.size() > 1) {
             br.addView(weight(small("Next cover", v -> {

@@ -105,6 +105,7 @@ final class Generator {
             ls.text = 0xFFFFFFFF;
             ls.accent = Bg.blend(ls.accent, 0xFFFFFFFF, 0.5f);
         }
+        if (!pr.fontSpec.isEmpty()) { look.font = pr.fontSpec; look.fontScale = Look.scale(pr.fontSpec); }
         Random r = new Random(look.seed);
         Timeline tl = new Timeline();
         boolean quote = pr.type.equals("quote");
