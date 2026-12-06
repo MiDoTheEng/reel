@@ -482,10 +482,16 @@ public class MainActivity extends Activity {
         String[] ln = {"Big, centred (classic)", "Smaller, at the top"};
         Spinner lsp = spinner(ln, ln[Math.max(0, Math.min(1, p.layout))]);
         lsp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) { p.layout = pos; }
+            @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) { p.layout = pos; refreshPreview(); }
             @Override public void onNothingSelected(AdapterView<?> a) { }
         });
         lcv.addView(lsp);
+        gap(lcv, 8);
+        lcv.addView(label("Preview — roughly how it will look", 12, MUTE));
+        quotePreview = new QuotePreview(this, p);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(-2, -2);
+        plp.gravity = Gravity.CENTER_HORIZONTAL;
+        lcv.addView(quotePreview, plp);
         col.addView(lcv);
         gap(col, 8);
         CheckBox silentC = new CheckBox(this);
@@ -547,6 +553,104 @@ public class MainActivity extends Activity {
         col.addView(btn("Back to quotes", false, v -> { collectQuote(); showQuotes(); }));
     }
 
+    // ---------------- live preview of the quote layout (schematic, 9:16)
+
+    private View quotePreview;
+
+    private final class QuotePreview extends View {
+        private final Project p;
+        private final android.graphics.Paint pt = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private android.graphics.Bitmap cov;
+        private String covPath = "";
+
+        QuotePreview(android.content.Context c, Project p) { super(c); this.p = p; }
+
+        @Override protected void onMeasure(int w, int h) {
+            int ww = dp(190);
+            setMeasuredDimension(ww, ww * 16 / 9);
+        }
+
+        @Override protected void onDraw(android.graphics.Canvas c) {
+            float W = getWidth(), H = getHeight(), k = W / 1080f;
+            pt.setStyle(android.graphics.Paint.Style.FILL);
+            pt.setColor(0xFF22252B);
+            c.drawRoundRect(0, 0, W, H, dp(8), dp(8), pt);
+            if (p.layout == 0) { pt.setColor(0x40000000); c.drawRect(0, 0, W, H, pt); }
+            else {
+                pt.setShader(new android.graphics.LinearGradient(0, 0, 0, H * 0.62f, new int[]{0x90000000, 0x60000000, 0}, new float[]{0, 0.6f, 1}, android.graphics.Shader.TileMode.CLAMP));
+                c.drawRect(0, 0, W, H * 0.62f, pt);
+                pt.setShader(null);
+            }
+            String q = p.scenes.isEmpty() ? "" : p.scenes.get(0).text;
+            if (quoteF != null && screen.equals("qreview")) q = quoteF.getText().toString();
+            float qs = (p.layout == 0 ? 86 : 64) * k * 1.9f;
+            android.text.TextPaint tp = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            tp.setColor(0xFFF2EFE8);
+            tp.setTextSize(qs);
+            tp.setFakeBoldText(true);
+            int tw = (int) (W - 2 * 60 * k * 1.9f);
+            android.text.StaticLayout ql = new android.text.StaticLayout(q.isEmpty() ? "…" : q, tp, tw,
+                    android.text.Layout.Alignment.ALIGN_CENTER, 1.2f, 0, false);
+            android.text.TextPaint np = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+            np.setColor(0xFFD9B26A);
+            np.setTextSize((p.layout == 0 ? 56 : 44) * k * 1.9f);
+            String who = p.label.isEmpty() ? "Name" : p.label;
+            android.text.StaticLayout nl = new android.text.StaticLayout(who, np, tw,
+                    android.text.Layout.Alignment.ALIGN_CENTER, 1f, 0, false);
+            float markH = 80 * k * 1.9f * (p.layout == 0 ? 1.4f : 1f);
+            float gap = 36 * k * 1.9f;
+            float total = markH + ql.getHeight() + gap + nl.getHeight();
+            float top = p.layout == 0 ? H * 0.44f - total / 2f : H * 0.11f;
+            pt.setColor(0xFFD9B26A);
+            pt.setTextSize(markH * 1.6f);
+            c.drawText("\u201C", W / 2f - pt.measureText("\u201C") / 2f, top + markH * 1.1f, pt);
+            c.save();
+            c.translate((W - tw) / 2f, top + markH);
+            ql.draw(c);
+            c.restore();
+            float y = top + markH + ql.getHeight() + gap * 0.5f;
+            pt.setColor(0xFFD9B26A);
+            c.drawRect(W / 2f - 25 * k * 1.9f, y, W / 2f + 25 * k * 1.9f, y + 2, pt);
+            y += gap * 0.5f;
+            c.save();
+            c.translate((W - tw) / 2f, y);
+            nl.draw(c);
+            c.restore();
+            y += nl.getHeight();
+
+            String cp = !p.coverLocal.isEmpty() && new java.io.File(p.coverLocal).exists() ? p.coverLocal : "";
+            boolean haveCover = !cp.isEmpty() || (p.coverPick >= 0 && p.coverPick < p.coverCands.size());
+            if (haveCover) {
+                if (!cp.equals(covPath)) {
+                    covPath = cp;
+                    cov = cp.isEmpty() ? null : android.graphics.BitmapFactory.decodeFile(cp, thumbOpts(cp));
+                }
+                float h = Math.max(140, Math.min(560, p.coverSize)) * k;
+                float w = h * (cov != null ? (float) cov.getWidth() / cov.getHeight() : 0.66f);
+                float fw = p.coverFrame == 0 ? 0 : 14 * k;
+                float cx = W * Math.max(10, Math.min(90, p.coverX)) / 100f;
+                float x0 = Math.max(fw + 2, Math.min(W - w - fw - 2, cx - w / 2f));
+                float yy = p.coverY > 0 ? Math.max(fw + 2, Math.min(H - h - fw - 2, H * p.coverY / 100f - h / 2f)) : y + 36 * k;
+                if (fw > 0) {
+                    pt.setColor(p.coverFrame == 1 ? 0xFFFFFFFF : p.coverFrame == 2 ? 0xFFD9B26A : p.coverFrame == 3 ? 0xFF000000 : 0xFF7A8CFF);
+                    c.drawRect(x0 - fw, yy - fw, x0 + w + fw, yy + h + fw, pt);
+                }
+                if (cov != null) c.drawBitmap(cov, null, new android.graphics.RectF(x0, yy, x0 + w, yy + h), null);
+                else { pt.setColor(0xFF5A6070); c.drawRect(x0, yy, x0 + w, yy + h, pt); }
+            }
+            pt.setColor(0x88FFFFFF);
+            pt.setTextSize(30 * k * 1.9f);
+            String hd = "@channel";
+            c.drawText(hd, W / 2f - pt.measureText(hd) / 2f, H * 0.82f, pt);
+            pt.setStyle(android.graphics.Paint.Style.STROKE);
+            pt.setStrokeWidth(2);
+            pt.setColor(0xFF555B66);
+            c.drawRoundRect(1, 1, W - 1, H - 1, dp(8), dp(8), pt);
+        }
+    }
+
+    private void refreshPreview() { if (quotePreview != null) quotePreview.invalidate(); }
+
     private static final int REQ_COVER = 78;
 
     /** Optional small book cover under the quote: a free-licence one if found, or an image from the device. */
@@ -579,7 +683,7 @@ public class MainActivity extends Activity {
             sb.setMax(400);
             sb.setProgress(p.coverSize - 160);
             sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-                @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean u) { p.coverSize = 160 + v; }
+                @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean u) { p.coverSize = 160 + v; refreshPreview(); }
                 @Override public void onStartTrackingTouch(android.widget.SeekBar s) { }
                 @Override public void onStopTrackingTouch(android.widget.SeekBar s) { }
             });
@@ -589,7 +693,7 @@ public class MainActivity extends Activity {
             sx.setMax(80);
             sx.setProgress(p.coverX - 10);
             sx.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-                @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean u) { p.coverX = 10 + v; }
+                @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean u) { p.coverX = 10 + v; refreshPreview(); }
                 @Override public void onStartTrackingTouch(android.widget.SeekBar s) { }
                 @Override public void onStopTrackingTouch(android.widget.SeekBar s) { }
             });
@@ -599,7 +703,7 @@ public class MainActivity extends Activity {
             sy.setMax(90);
             sy.setProgress(p.coverY);
             sy.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
-                @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean u) { p.coverY = v < 5 ? 0 : v; }
+                @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean u) { p.coverY = v < 5 ? 0 : v; refreshPreview(); }
                 @Override public void onStartTrackingTouch(android.widget.SeekBar s) { }
                 @Override public void onStopTrackingTouch(android.widget.SeekBar s) { }
             });
@@ -608,7 +712,7 @@ public class MainActivity extends Activity {
             String[] fr = {"None", "White", "Gold", "Black", "Accent colour"};
             Spinner fs = spinner(fr, fr[Math.max(0, Math.min(4, p.coverFrame))]);
             fs.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
-                @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) { p.coverFrame = pos; }
+                @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) { p.coverFrame = pos; refreshPreview(); }
                 @Override public void onNothingSelected(AdapterView<?> a) { }
             });
             cv.addView(fs);
