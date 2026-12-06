@@ -10,7 +10,7 @@ import java.util.Random;
 
 /** The look of one video: a caption font and style, and a different background for each scene. Never repeats a recent look. */
 final class Look {
-    static final int NIGHT = 0, PARCH = 1, GEO = 2, BOKEH = 3, DUNES = 4, SILK = 5, RINGS = 6, GRID = 7, NSTYLES = 8;
+    static final int NIGHT = 0, PARCH = 1, GEO = 2, BOKEH = 3, DUNES = 4, SILK = 5, RINGS = 6, GRID = 7, NSTYLES = 8, PHOTO = 8;
     static final int A_POP = 0, A_RISE = 1, NANIM = 2;
 
     // {top, bottom, accent, text}
@@ -53,6 +53,7 @@ final class Look {
         int style, pal, particles;
         long seed;
         int top, bottom, accent, text;
+        String photoPath;   // set when this scene uses a free-licence photo as its background
         boolean light() { return style == PARCH; }
     }
 

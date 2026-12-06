@@ -32,6 +32,9 @@ final class Bg {
     private Path geoPath;
     private double[][] dunes, silk;
     private float cx, cy;
+    private Bitmap photo;
+    private Paint shade;
+    private float panX, panY;
 
     Bg(Look.Scene lk) {
         this.lk = lk;
@@ -42,12 +45,42 @@ final class Bg {
 
     boolean light() { return lk.light(); }
 
+    private void buildPhoto() {
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+            o.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(lk.photoPath, o);
+            int side = Math.max(o.outWidth, o.outHeight), s = 1;
+            while (side / s > 1800) s *= 2;
+            o = new android.graphics.BitmapFactory.Options();
+            o.inSampleSize = s;
+            photo = android.graphics.BitmapFactory.decodeFile(lk.photoPath, o);
+        } catch (Throwable e) {
+            photo = null;
+        }
+        if (photo == null) return;
+        shade = new Paint();
+        shade.setShader(new LinearGradient(0, 0, 0, H,
+                new int[]{0xA0000000, 0x70000000, 0x90000000, 0xD0000000}, new float[]{0f, 0.35f, 0.7f, 1f}, Shader.TileMode.CLAMP));
+        panX = rnd.nextBoolean() ? 1f : -1f;
+        panY = rnd.nextBoolean() ? 1f : -1f;
+    }
+
     void dispose() {
+        if (photo != null) { photo.recycle(); photo = null; }
         if (base != null) { base.recycle(); base = null; }
         if (blobSprite != null) { blobSprite.recycle(); blobSprite = null; }
     }
 
     private void build() {
+        if (lk.style == Look.PHOTO) {
+            buildPhoto();
+            if (photo != null) return;
+            lk.style = Look.NIGHT;   // the photo could not be read: fall back to a drawn background
+            lk.pal = 0;
+            lk.top = Look.PAL[Look.NIGHT][0][0];
+            lk.bottom = Look.PAL[Look.NIGHT][0][1];
+        }
         base = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
         Canvas c = new Canvas(base);
         Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -133,6 +166,18 @@ final class Bg {
 
     /** @param t video time; @param u 0..1 progress through this scene's slot */
     void draw(Canvas c, double t, double u) {
+        if (photo != null) {
+            float pw = photo.getWidth(), ph = photo.getHeight();
+            float sc = Math.max(W / pw, H / ph) * (1.07f + 0.12f * (float) u);
+            float dw = pw * sc, dh = ph * sc;
+            float tx = (W - dw) / 2f + (dw - W) * 0.30f * ((float) u - 0.5f) * panX;
+            float ty = (H - dh) / 2f + (dh - H) * 0.30f * ((float) u - 0.5f) * panY;
+            m.setScale(sc, sc);
+            m.postTranslate(tx, ty);
+            c.drawBitmap(photo, m, bmpPaint);
+            c.drawRect(0, 0, W, H, shade);
+            return;
+        }
         switch (lk.style) {
             case Look.PARCH: {
                 float s = 1f + 0.06f * (float) u;

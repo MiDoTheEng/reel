@@ -66,6 +66,44 @@ final class Net {
         return data;
     }
 
+    /** Plain GET (images and public APIs). Follows redirects, also from http to https. */
+    static byte[] get(String url, int maxBytes) throws IOException {
+        String u = url;
+        for (int hop = 0; hop < 5; hop++) {
+            HttpURLConnection c = (HttpURLConnection) new URL(u).openConnection();
+            c.setConnectTimeout(15000);
+            c.setReadTimeout(30000);
+            c.setInstanceFollowRedirects(false);
+            c.setRequestProperty("User-Agent", "Reel/1.0 (Android; github.com/MiDoTheEng/reel)");
+            c.setRequestProperty("Accept", "*/*");
+            int code = c.getResponseCode();
+            if (code >= 300 && code < 400) {
+                String loc = c.getHeaderField("Location");
+                c.disconnect();
+                if (loc == null) throw new HttpError(code, "Redirect without a location");
+                u = new URL(new URL(u), loc).toString();
+                continue;
+            }
+            if (code < 200 || code >= 300) {
+                c.disconnect();
+                throw new HttpError(code, "HTTP " + code);
+            }
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            try (InputStream in = c.getInputStream()) {
+                byte[] buf = new byte[32768];
+                int k;
+                while ((k = in.read(buf)) > 0) {
+                    b.write(buf, 0, k);
+                    if (b.size() > maxBytes) throw new IOException("The file is too large.");
+                }
+            } finally {
+                c.disconnect();
+            }
+            return b.toByteArray();
+        }
+        throw new IOException("Too many redirects.");
+    }
+
     static byte[] readAll(InputStream in) throws IOException {
         ByteArrayOutputStream b = new ByteArrayOutputStream();
         byte[] buf = new byte[32768];

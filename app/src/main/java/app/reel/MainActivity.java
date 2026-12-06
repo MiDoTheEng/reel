@@ -25,6 +25,7 @@ import android.view.WindowManager;
 import android.widget.AdapterView;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -45,6 +46,7 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
@@ -71,6 +73,7 @@ public class MainActivity extends Activity {
     // review fields
     private final List<EditText[]> sceneFields = new ArrayList<>();
     private EditText titleF, descF, tagsF, labelF;
+    private final HashMap<String, Bitmap> thumbs = new HashMap<>();
 
     @Override
     protected void onCreate(Bundle b) {
@@ -169,7 +172,14 @@ public class MainActivity extends Activity {
         EditText topicF = field(ar ? "اكتب الحدث أو العنوان…" : "Type the event or title…", ar, 4);
         topicF.setText(Prefs.s(this, Prefs.DRAFT, ""));
         col.addView(topicF);
-        gap(col, 16);
+        gap(col, 8);
+        CheckBox photosC = new CheckBox(this);
+        photosC.setText("Add free-licence photos when found (credits go in the description)");
+        photosC.setTextColor(TXT);
+        photosC.setChecked(Prefs.s(this, Prefs.PHOTOS).equals("1"));
+        photosC.setOnCheckedChangeListener((b, on) -> Prefs.put(this, Prefs.PHOTOS, on ? "1" : "0"));
+        col.addView(photosC);
+        gap(col, 12);
 
         col.addView(btn("Ideas — what people care about now", false, v -> {
             Prefs.put(this, Prefs.DRAFT, topicF.getText().toString().trim());
@@ -358,10 +368,11 @@ public class MainActivity extends Activity {
     }
 
     private void runWrite(Project p) {
-        showBusy("Looking it up and writing the script… this takes up to a minute.");
+        showBusy("Looking it up, writing the script and finding free photos… this takes up to a minute.");
         ex.submit(() -> {
             try {
                 Ai.write(this, p);
+                if (Prefs.s(this, Prefs.PHOTOS).equals("1")) ImageFinder.find(this, p);
                 ui.post(() -> { project = p; showReview(); });
             } catch (Throwable e) {
                 ui.post(() -> { if (project != null && project.checked && project != p) showReview(); else showCompose(); error(e); });
@@ -418,6 +429,7 @@ public class MainActivity extends Activity {
             bg.setText(s.big);
             cv.addView(bg);
             final int idx = i;
+            if (Prefs.s(this, Prefs.PHOTOS).equals("1")) addPhotoRow(cv, s);
             TextView rm = label("Remove this scene", 13, RED);
             rm.setPadding(0, dp(8), 0, 0);
             rm.setOnClickListener(x -> {
@@ -474,6 +486,70 @@ public class MainActivity extends Activity {
             np.length = p.length;
             runWrite(np);
         }));
+    }
+
+    /** Shows the photo chosen for a scene, with buttons to try the next one or use a drawn background instead. */
+    private void addPhotoRow(LinearLayout cv, Project.Scene s) {
+        gap(cv, 8);
+        Project.Cand cd = s.chosen();
+        if (s.cands.isEmpty()) {
+            cv.addView(label(s.imageQuery.isEmpty() ? "Drawn background (no photo for this scene)."
+                    : "No free-licence photo found for “" + s.imageQuery + "” — a drawn background is used.", 12, MUTE));
+            return;
+        }
+        LinearLayout r = row();
+        ImageView iv = new ImageView(this);
+        iv.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        GradientDrawable tb = new GradientDrawable();
+        tb.setCornerRadius(dp(10));
+        tb.setColor(FIELD);
+        iv.setBackground(tb);
+        iv.setClipToOutline(true);
+        r.addView(iv, new LinearLayout.LayoutParams(dp(84), dp(112)));
+        gapH(r, 12);
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.addView(label(cd == null ? "No photo — a drawn background is used." : cd.credit, 12, MUTE));
+        LinearLayout br = row();
+        br.addView(weight(small("Next photo", v -> {
+            collect();
+            s.pick = (s.pick + 1) % s.cands.size();
+            showReview();
+        })));
+        gapH(br, 6);
+        br.addView(weight(small(cd == null ? "Use photo" : "No photo", v -> {
+            collect();
+            s.pick = cd == null ? 0 : -1;
+            showReview();
+        })));
+        side.addView(br);
+        r.addView(side, new LinearLayout.LayoutParams(0, -2, 1));
+        cv.addView(r);
+        if (cd != null) loadThumb(iv, cd.thumb.isEmpty() ? cd.url : cd.thumb);
+    }
+
+    private void loadThumb(ImageView iv, String url) {
+        Bitmap have = thumbs.get(url);
+        if (have != null) { iv.setImageBitmap(have); return; }
+        ex.submit(() -> {
+            try {
+                byte[] b = Net.get(url, 6_000_000);
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, o);
+                int s = 1;
+                while (Math.max(o.outWidth, o.outHeight) / s > 400) s *= 2;
+                o = new android.graphics.BitmapFactory.Options();
+                o.inSampleSize = s;
+                Bitmap bm = android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, o);
+                if (bm == null) return;
+                ui.post(() -> {
+                    if (thumbs.size() > 40) thumbs.clear();
+                    thumbs.put(url, bm);
+                    iv.setImageBitmap(bm);
+                });
+            } catch (Exception ignored) { }
+        });
     }
 
     private void collect() {
@@ -801,14 +877,17 @@ public class MainActivity extends Activity {
         EditText handle = plain("Channel handle shown on the video, e.g. @my_channel", Prefs.s(this, Prefs.HANDLE));
         ch.addView(handle);
         gap(ch, 8);
-        ch.addView(label("Background sound (made fresh for each video — never copyrighted music)", 13, MUTE));
+        ch.addView(label("Background sound (generated fresh for each video — no copyrighted music)", 13, MUTE));
         RadioGroup amb = new RadioGroup(this);
-        RadioButton aDrone = radio("Warm drone"), aWind = radio("Soft wind"), aNone = radio("Voice only");
+        RadioButton aMusic = radio("Generated music with a soft beat"), aDrone = radio("Warm drone"),
+                aWind = radio("Soft wind"), aNone = radio("Voice only");
+        amb.addView(aMusic);
         amb.addView(aDrone);
         amb.addView(aWind);
         amb.addView(aNone);
         String am = Prefs.s(this, Prefs.AMBIENCE);
-        if (am.equals("wind")) aWind.setChecked(true); else if (am.equals("none")) aNone.setChecked(true); else aDrone.setChecked(true);
+        if (am.equals("wind")) aWind.setChecked(true); else if (am.equals("none")) aNone.setChecked(true);
+        else if (am.equals("drone")) aDrone.setChecked(true); else aMusic.setChecked(true);
         ch.addView(amb);
         col.addView(ch);
 
@@ -826,7 +905,7 @@ public class MainActivity extends Activity {
             Prefs.put(this, Prefs.AZ_VOICE_AR, (String) aVAr.getSelectedItem());
             Prefs.put(this, Prefs.AZ_VOICE_EN, (String) aVEn.getSelectedItem());
             Prefs.put(this, Prefs.HANDLE, handle.getText().toString());
-            Prefs.put(this, Prefs.AMBIENCE, aWind.isChecked() ? "wind" : aNone.isChecked() ? "none" : "drone");
+            Prefs.put(this, Prefs.AMBIENCE, aWind.isChecked() ? "wind" : aNone.isChecked() ? "none" : aDrone.isChecked() ? "drone" : "music");
         };
 
         LinearLayout tr = row();

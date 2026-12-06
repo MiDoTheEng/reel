@@ -12,6 +12,10 @@ final class Project {
         String text = "";    // what is shown (captions) and spoken
         String voice = "";   // what is sent to the voice (Arabic: fully vowelled); empty = same as text
         String big = "";     // optional big key word / number shown for this scene
+        String imageQuery = "";                 // what to search for as a free-licence photo ("" = none)
+        List<Cand> cands = new ArrayList<>();   // photo candidates found for this scene
+        int pick = -1;                          // chosen candidate, -1 = no photo (a drawn background is used)
+        Cand chosen() { return pick >= 0 && pick < cands.size() ? cands.get(pick) : null; }
         Scene() {}
         Scene(String t, String v, String b) {
             text = t == null ? "" : t.trim();
@@ -20,6 +24,13 @@ final class Project {
         }
         String spoken() { return voice.isEmpty() ? text : voice; }
     }
+
+    /** A free-licence photo found for a scene. */
+    static final class Cand {
+        String url = "", thumb = "", credit = "";
+    }
+
+    List<String> credits = new ArrayList<>();   // photo credits of the last render, added to the description
 
     String topic = "", lang = "ar", type = "auto", length = "normal";
     String label = "", title = "", description = "";
@@ -67,6 +78,11 @@ final class Project {
             if (lang.equals("en")) sb = new StringBuilder(sb.toString().replace("،", ","));
             d = d.isEmpty() ? sb.toString() : d + "\n" + sb;
         }
+        if (!credits.isEmpty()) {
+            StringBuilder sb = new StringBuilder(lang.equals("ar") ? "الصور:" : "Images:");
+            for (String c : credits) sb.append("\n- ").append(c);
+            d = d.isEmpty() ? sb.toString() : d + "\n" + sb;
+        }
         String h = hashtagLine();
         return h.isEmpty() ? d : d + "\n\n" + h;
     }
@@ -106,7 +122,12 @@ final class Project {
         try {
             JSONObject j = new JSONObject();
             JSONArray sc = new JSONArray();
-            for (Scene s : scenes) sc.put(new JSONObject().put("t", s.text).put("v", s.voice).put("b", s.big));
+            for (Scene s : scenes) {
+                JSONArray cd = new JSONArray();
+                for (Cand c : s.cands) cd.put(new JSONObject().put("u", c.url).put("t", c.thumb).put("c", c.credit));
+                sc.put(new JSONObject().put("t", s.text).put("v", s.voice).put("b", s.big)
+                        .put("q", s.imageQuery).put("k", s.pick).put("cd", cd));
+            }
             j.put("topic", topic).put("lang", lang).put("type", type).put("length", length)
              .put("label", label).put("title", title).put("description", description)
              .put("scenes", sc).put("tags", new JSONArray(tags)).put("sources", new JSONArray(sources))
@@ -130,7 +151,21 @@ final class Project {
         JSONArray sc = j.optJSONArray("scenes");
         if (sc != null) for (int i = 0; i < sc.length(); i++) {
             JSONObject s = sc.optJSONObject(i);
-            if (s != null) p.scenes.add(new Scene(s.optString("t"), s.optString("v"), s.optString("b")));
+            if (s == null) continue;
+            Scene sc1 = new Scene(s.optString("t"), s.optString("v"), s.optString("b"));
+            sc1.imageQuery = s.optString("q", "");
+            sc1.pick = s.optInt("k", -1);
+            JSONArray cd = s.optJSONArray("cd");
+            if (cd != null) for (int k = 0; k < cd.length(); k++) {
+                JSONObject o = cd.optJSONObject(k);
+                if (o == null) continue;
+                Cand c = new Cand();
+                c.url = o.optString("u");
+                c.thumb = o.optString("t");
+                c.credit = o.optString("c");
+                sc1.cands.add(c);
+            }
+            p.scenes.add(sc1);
         }
         JSONArray t = j.optJSONArray("tags");
         if (t != null) for (int i = 0; i < t.length(); i++) p.tags.add(t.optString(i));

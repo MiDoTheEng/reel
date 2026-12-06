@@ -60,7 +60,7 @@ final class Ai {
 
         pr.append("Return ONLY one JSON object (no markdown, no comments) with exactly these keys:\n");
         pr.append("\"label\": a very short topic label for the top of the video, at most 4 words, in the script language.\n");
-        pr.append("\"scenes\": an array of objects {\"text\", \"voice\", \"big\"}:\n");
+        pr.append("\"scenes\": an array of objects {\"text\", \"voice\", \"big\", \"image\"}:\n");
         pr.append("   \"text\": the narration of the scene, exactly as it will be shown as captions and spoken");
         if (ar) pr.append(" (no tashkeel except where it avoids confusion)");
         pr.append(".\n");
@@ -72,6 +72,10 @@ final class Ai {
         }
         pr.append("   \"big\": an optional key word shown huge on screen during that scene (a year, a score such as 3-1, a number, a place or a name), "
                 + "at most 3 words and 20 characters, and it must appear in \"text\"; use \"\" for most scenes (only about one scene in two or three).\n");
+        pr.append("   \"image\": 2 to 4 English words to search a free-licence photo library for this scene: a concrete, real, widely "
+                + "photographed subject (a place, landmark, building, object, animal, artwork, a historical figure's portrait, a type of event). "
+                + "Never a living person. Use \"\" for abstract scenes, very recent news and sports matches, where free photos do not exist; "
+                + "give an image for about half of the scenes.\n");
         pr.append("\"title\": the YouTube Shorts title in the script language, at most 70 characters, accurate and not clickbait or misleading.\n");
         pr.append("\"description\": 2 or 3 short lines in the script language about what the video covers. No links.\n");
         pr.append("\"hashtags\": 3 to 5 relevant hashtags in the script language, without the # sign and without spaces (use _).\n");
@@ -301,7 +305,10 @@ final class Ai {
             if (!p.lang.equals("ar")) voice = "";
             String big = clean(s.optString("big", ""));
             if (big.length() > 22) big = "";
-            p.scenes.add(new Project.Scene(text, voice, big));
+            Project.Scene ns = new Project.Scene(text, voice, big);
+            String iq = clean(s.optString("image", ""));
+            ns.imageQuery = iq.length() > 60 ? "" : iq;
+            p.scenes.add(ns);
         }
         if (p.scenes.size() < 2) throw new IllegalStateException("The script came back too short. Try again.");
         p.title = clean(j.optString("title", ""));

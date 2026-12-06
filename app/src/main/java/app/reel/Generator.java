@@ -54,6 +54,23 @@ final class Generator {
     Result run() throws Exception {
         int n = pr.scenes.size();
 
+        // ---- 0. photos (free-licence ones the person kept in the review)
+        String[] photoPaths = new String[n];
+        pr.credits = new ArrayList<>();
+        if (Prefs.s(c, Prefs.PHOTOS).equals("1")) {
+            for (int i = 0; i < n; i++) {
+                checkCancel();
+                Project.Cand cd = pr.scenes.get(i).chosen();
+                if (cd == null) continue;
+                status("Fetching photos… " + (i + 1) + " of " + n, 0.01f);
+                String path = ImageFinder.fetch(c, cd);
+                if (path != null) {
+                    photoPaths[i] = path;
+                    if (!pr.credits.contains(cd.credit)) pr.credits.add(cd.credit);
+                }
+            }
+        }
+
         // ---- 1. voice (one clip per scene; cached)
         List<float[]> clips = new ArrayList<>();
         for (int i = 0; i < n; i++) {
@@ -65,6 +82,15 @@ final class Generator {
         // ---- 2. look + timeline
         checkCancel();
         Look look = Look.make(c, n, pr.type, pr.rtl());
+        for (int i = 0; i < n; i++) {
+            if (photoPaths[i] == null) continue;
+            Look.Scene ls = look.scenes.get(i);
+            ls.photoPath = photoPaths[i];
+            ls.style = Look.PHOTO;
+            ls.particles = 0;
+            ls.text = 0xFFFFFFFF;
+            ls.accent = Bg.blend(ls.accent, 0xFFFFFFFF, 0.5f);
+        }
         Random r = new Random(look.seed);
         Timeline tl = new Timeline();
         double t = 0.12;   // speech from the first moment: no intro
@@ -97,8 +123,9 @@ final class Generator {
         for (int i = 1; i < n; i++)
             AudioTools.whoosh(mix, (int) (tl.segs.get(i).sceneStart * AudioTools.SR), look.seed + i, 0.05f);
         String amb = Prefs.s(c, Prefs.AMBIENCE);
-        float[] bg = AudioTools.ambience(amb, total_n, look.seed);
-        float level = amb.equals("wind") ? 0.05f : 0.04f;
+        float[] bg = amb.equals("music") ? AudioTools.music(total_n, look.seed, AudioTools.envelope(mix))
+                : AudioTools.ambience(amb, total_n, look.seed);
+        float level = amb.equals("music") ? 0.11f : amb.equals("wind") ? 0.05f : 0.04f;
         int fadeIn = AudioTools.SR, fadeOut = (int) (AudioTools.SR * 1.1);
         for (int i = 0; i < total_n; i++) {
             float env = Math.min(1f, (float) i / fadeIn) * Math.min(1f, (float) (total_n - i) / fadeOut);

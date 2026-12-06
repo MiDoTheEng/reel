@@ -24,6 +24,7 @@ final class Prefs {
     static final String LENGTH = "length";              // last used length
     static final String DRAFT = "draft";                // last topic typed
     static final String HISTORY = "history";            // JSON array of made videos
+    static final String PHOTOS = "photos";              // "1" = add free-licence photos
     static final String IDEAS = "ideas";                // cached list of video ideas (JSON)
     static final String RECIPES = "recipes";            // recent look signatures, to never repeat a look
 
@@ -75,7 +76,8 @@ final class Prefs {
             case AZ_REGION: return s(c, k, DEF_AZ_REGION);
             case AZ_VOICE_AR: return s(c, k, DEF_AZ_VOICE_AR);
             case AZ_VOICE_EN: return s(c, k, DEF_AZ_VOICE_EN);
-            case AMBIENCE: return s(c, k, "drone");
+            case AMBIENCE: return s(c, k, "music");
+            case PHOTOS: return s(c, k, "1");
             case LANG: return s(c, k, "ar");
             case TYPE: return s(c, k, "auto");
             case LENGTH: return s(c, k, "normal");

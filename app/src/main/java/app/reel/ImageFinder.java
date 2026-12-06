@@ -1,0 +1,120 @@
+package app.reel;
+
+import android.content.Context;
+import android.graphics.BitmapFactory;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Finds free-licence photos (Openverse, which includes Wikimedia Commons). Only CC0, public-domain and CC BY are used:
+ * all allow commercial use and only need a credit, which Reel adds to the video description automatically.
+ */
+final class ImageFinder {
+    private ImageFinder() {}
+
+    /** Searches a photo for every scene that asked for one. Returns how many scenes got at least one candidate. */
+    static int find(Context c, Project p) {
+        int found = 0;
+        HashSet<String> used = new HashSet<>();
+        for (Project.Scene s : p.scenes) {
+            s.cands = new ArrayList<>();
+            s.pick = -1;
+            if (s.imageQuery.isEmpty()) continue;
+            try {
+                List<Project.Cand> r = search(s.imageQuery, used);
+                String[] w = s.imageQuery.split("\\s+");
+                if (r.isEmpty() && w.length > 2) r = search(w[0] + " " + w[1], used);
+                if (!r.isEmpty()) {
+                    s.cands = r;
+                    s.pick = 0;
+                    used.add(r.get(0).url);
+                    found++;
+                }
+            } catch (Net.HttpError e) {
+                if (e.code == 429) break;   // rate limit: leave the rest with drawn backgrounds
+            } catch (Exception ignored) { }
+            try { Thread.sleep(250); } catch (InterruptedException ie) { break; }
+        }
+        return found;
+    }
+
+    private static List<Project.Cand> search(String q, HashSet<String> used) throws Exception {
+        String url = "https://api.openverse.org/v1/images/?q=" + URLEncoder.encode(q, "UTF-8")
+                + "&license=cc0,pdm,by&mature=false&page_size=20";
+        JSONObject j = new JSONObject(new String(Net.get(url, 3_000_000), StandardCharsets.UTF_8));
+        JSONArray rs = j.optJSONArray("results");
+        List<Project.Cand> out = new ArrayList<>();
+        if (rs == null) return out;
+        for (int i = 0; i < rs.length() && out.size() < 6; i++) {
+            JSONObject o = rs.optJSONObject(i);
+            if (o == null) continue;
+            String u = o.optString("url", "");
+            if (u.isEmpty() || used.contains(u)) continue;
+            int w = o.optInt("width", 0), h = o.optInt("height", 0);
+            if (w > 0 && (w < 900 || h < 600)) continue;
+            Project.Cand cd = new Project.Cand();
+            cd.url = u;
+            cd.thumb = o.optString("thumbnail", "");
+            cd.credit = credit(o);
+            out.add(cd);
+        }
+        return out;
+    }
+
+    private static String credit(JSONObject o) {
+        String title = o.optString("title", "").trim();
+        if (title.length() > 80) title = title.substring(0, 80);
+        String by = o.optString("creator", "").trim();
+        String lic = o.optString("license", "").toLowerCase(Locale.US);
+        String ver = o.optString("license_version", "").trim();
+        String name;
+        if (lic.equals("cc0")) name = "CC0";
+        else if (lic.equals("pdm")) name = "Public Domain";
+        else name = "CC " + lic.toUpperCase(Locale.US) + (ver.isEmpty() ? "" : " " + ver);
+        String page = o.optString("foreign_landing_url", "");
+        StringBuilder b = new StringBuilder(title.isEmpty() ? "Photo" : "“" + title + "”");
+        if (!by.isEmpty()) b.append(" by ").append(by);
+        b.append(" — ").append(name);
+        if (!page.isEmpty()) b.append(" — ").append(page);
+        return b.toString();
+    }
+
+    /** Downloads the photo (or its smaller preview if the original fails) into the cache. Returns the file path or null. */
+    static String fetch(Context c, Project.Cand cd) {
+        File dir = new File(c.getCacheDir(), "img");
+        dir.mkdirs();
+        File f = new File(dir, Util.sha1(cd.url) + ".img");
+        if (f.exists() && f.length() > 1000 && decodable(f)) return f.getAbsolutePath();
+        String[] urls = {cd.url, cd.thumb};
+        for (String u : urls) {
+            if (u == null || u.isEmpty()) continue;
+            try {
+                byte[] b = Net.get(u, 16_000_000);
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(b, 0, b.length, o);
+                if (o.outWidth <= 0) continue;
+                try (FileOutputStream out = new FileOutputStream(f)) { out.write(b); }
+                return f.getAbsolutePath();
+            } catch (Exception ignored) { }
+        }
+        return null;
+    }
+
+    private static boolean decodable(File f) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+        return o.outWidth > 0;
+    }
+}

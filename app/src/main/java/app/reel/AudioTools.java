@@ -133,6 +133,93 @@ final class AudioTools {
         }
     }
 
+    /** Loudness (0..1) of a signal, one value per 20 ms, quick to rise and slow to fall. Used to lower the music under the voice. */
+    static float[] envelope(float[] x) {
+        int win = SR / 50;
+        int n = x.length / win + 1;
+        float[] e = new float[n];
+        float prev = 0;
+        for (int w = 0; w < n; w++) {
+            int a = w * win, b = Math.min(x.length, a + win);
+            double s = 0;
+            for (int i = a; i < b; i++) s += x[i] * x[i];
+            float v = Math.min(1f, (float) Math.sqrt(s / Math.max(1, b - a)) / 0.05f);
+            prev = v > prev ? prev + (v - prev) * 0.6f : prev + (v - prev) * 0.1f;
+            e[w] = prev;
+        }
+        return e;
+    }
+
+    /**
+     * Original background music, generated fresh for every video (so there is never a copyright claim): a soft chord pad,
+     * bass, a gentle kick and hat, and a sparse plucked melody, in a random key and tempo. Lowered while the voice speaks.
+     */
+    static float[] music(int n, long seed, float[] voiceEnv) {
+        Random r = new Random(seed);
+        double bpm = 74 + r.nextInt(28);
+        double beat = 60.0 / bpm * SR;
+        double beatSec = 60.0 / bpm;
+        boolean minor = r.nextBoolean();
+        double[] roots = {55.0, 58.27, 61.74, 65.41, 69.30, 73.42, 82.41};
+        double f0 = roots[r.nextInt(roots.length)];
+        int[][] prog = minor ? new int[][]{{0, 3}, {8, 4}, {3, 4}, {10, 4}} : new int[][]{{0, 4}, {7, 4}, {9, 3}, {5, 4}};
+        int[] scale = minor ? new int[]{0, 3, 5, 7, 10, 12, 15} : new int[]{0, 2, 4, 7, 9, 12, 14};
+        int eighths = (int) (n / (beat / 2)) + 2;
+        int[] notes = new int[eighths];
+        boolean[] play = new boolean[eighths];
+        int pos = 3;
+        for (int i = 0; i < eighths; i++) {
+            play[i] = r.nextDouble() < 0.62;
+            pos = Math.max(0, Math.min(scale.length - 1, pos + r.nextInt(5) - 2));
+            notes[i] = scale[pos];
+        }
+        Random nr = new Random(seed + 7);
+        float[] o = new float[n];
+        double lp = 0, kickPh = 0, peak = 0;
+        for (int i = 0; i < n; i++) {
+            double bi = i / beat;
+            int beatIdx = (int) bi;
+            double within = bi - beatIdx;
+            double ps = within * beatSec;                       // seconds into this beat
+            int[] ch = prog[(beatIdx / 4) % 4];
+            double cf = f0 * Math.pow(2, ch[0] / 12.0);
+            double t = (double) i / SR;
+            double inChord = ((beatIdx % 4) + within) / 4.0;
+            double padEnv = Math.pow(Math.sin(Math.PI * inChord), 0.6);
+            double pad = (Math.sin(2 * Math.PI * cf * 2 * t)
+                    + Math.sin(2 * Math.PI * cf * 2 * Math.pow(2, ch[1] / 12.0) * t)
+                    + Math.sin(2 * Math.PI * cf * 2 * 1.4983 * t)) * 0.18 * padEnv;
+            double bass = 0, kick = 0, hat = 0;
+            if (beatIdx % 2 == 0) {
+                bass = Math.sin(2 * Math.PI * cf * t) * Math.exp(-ps * 2.2) * 0.45;
+                if (ps < 0.3) {
+                    kickPh += 2 * Math.PI * (48 + 90 * Math.exp(-ps * 28)) / SR;
+                    kick = Math.sin(kickPh) * Math.exp(-ps * 10) * 0.5;
+                } else kickPh = 0;
+            } else kickPh = 0;
+            double off = ps - beatSec * 0.5;
+            if (off >= 0 && off < 0.07) hat = (nr.nextDouble() * 2 - 1) * Math.exp(-off * 70) * 0.10;
+            double pluck = 0;
+            int e8 = (int) (i / (beat / 2));
+            if (e8 < eighths && play[e8]) {
+                double ep = (i - e8 * (beat / 2)) / SR;
+                double fq = f0 * 4 * Math.pow(2, notes[e8] / 12.0);
+                pluck = (Math.sin(2 * Math.PI * fq * t) + 0.3 * Math.sin(4 * Math.PI * fq * t))
+                        * Math.exp(-ep * 5.5) * Math.min(1, ep / 0.004) * 0.16;
+            }
+            lp += 0.35 * (pad + bass + kick + hat + pluck - lp);
+            o[i] = (float) lp;
+            peak = Math.max(peak, Math.abs(lp));
+        }
+        int win = SR / 50;
+        for (int i = 0; i < n; i++) {
+            float duck = 1f;
+            if (voiceEnv != null) duck = 1f - 0.55f * voiceEnv[Math.min(voiceEnv.length - 1, i / win)];
+            o[i] = peak > 0 ? (float) (o[i] / peak) * duck : 0;
+        }
+        return o;
+    }
+
     /** Original background sound, generated fresh for every video (no copyrighted music, ever). */
     static float[] ambience(String type, int n, long seed) {
         float[] o = new float[n];
