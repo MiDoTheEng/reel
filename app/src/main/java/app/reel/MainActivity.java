@@ -238,11 +238,19 @@ public class MainActivity extends Activity {
         searchF = field(ar ? "شخص أو موضوع (اختياري)…" : "A person or a theme (optional)…", ar, 1);
         col.addView(searchF);
         gap(col, 6);
-        LinearLayout chips = row();
-        chips.addView(weight(small("Philosophy", v -> searchF.setText("philosophy — great philosophers (Socrates, Nietzsche, Marcus Aurelius, Ibn Khaldun, Al-Ghazali…)"))));
-        gapH(chips, 6);
-        chips.addView(weight(small("Stoicism", v -> searchF.setText("Stoic philosophy (Marcus Aurelius, Seneca, Epictetus)"))));
-        col.addView(chips);
+        final String[] cn = {"Category…", "Love", "Pride & self-respect", "Motivation", "Success & ambition", "Patience & resilience",
+                "Friendship & loyalty", "Wisdom & life", "Hope after hardship", "Gratitude", "Family", "Philosophy", "Stoicism"};
+        final String[] cq = {"", "love and romance", "pride, dignity and self-respect", "motivation and never giving up",
+                "success, ambition and hard work", "patience and resilience", "friendship and loyalty", "wisdom about life",
+                "hope after hardship", "gratitude", "family and parents",
+                "philosophy — great philosophers (Socrates, Nietzsche, Marcus Aurelius, Ibn Khaldun, Al-Ghazali…)",
+                "Stoic philosophy (Marcus Aurelius, Seneca, Epictetus)"};
+        Spinner cat = spinner(cn, cn[0]);
+        cat.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) { if (pos > 0) searchF.setText(cq[pos]); }
+            @Override public void onNothingSelected(AdapterView<?> a) { }
+        });
+        col.addView(cat);
         gap(col, 8);
         final LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
