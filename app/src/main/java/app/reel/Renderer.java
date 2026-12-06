@@ -347,7 +347,9 @@ final class Renderer {
         float fw = fcol == 0 ? 0 : 14;
         w = Math.min(w, 640); 
         float a = Util.ease(in);
-        float x0 = CX - w / 2f;
+        float cxm = W * Math.max(10, Math.min(90, pr.coverX)) / 100f;
+        float x0 = Math.max(fw + 10, Math.min(W - w - fw - 10, cxm - w / 2f));
+        if (pr.coverY > 0) y = Math.max(fw + 10, Math.min(H - h - fw - 10, H * pr.coverY / 100f - h / 2f));
         fill.setColor(Bg.wa(0xFF000000, (int) (120 * a)));
         rect.set(x0 - fw + 8, y - fw + 10, x0 + w + fw + 8, y + h + fw + 10);
         c.drawRoundRect(rect, 10, 10, fill);

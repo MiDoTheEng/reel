@@ -38,6 +38,8 @@ final class Project {
     List<Cand> coverCands = new ArrayList<>();
     int coverPick = -1;
     int coverSize = 360;         // cover height in video pixels
+    int coverX = 50;             // horizontal centre, % of the width
+    int coverY = 0;              // vertical centre, % of the height; 0 = right under the quote
     int coverFrame = 0;          // 0 none, 1 white, 2 gold, 3 black, 4 accent colour
     String fontSpec = "";        // "" = chosen automatically, else a Look font spec
     String coverLocal = "";      // a cover image the person added from the device

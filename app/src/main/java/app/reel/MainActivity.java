@@ -530,6 +530,26 @@ public class MainActivity extends Activity {
                 @Override public void onStopTrackingTouch(android.widget.SeekBar s) { }
             });
             cv.addView(sb);
+            cv.addView(label("Horizontal position (left ↔ right)", 13, MUTE));
+            android.widget.SeekBar sx = new android.widget.SeekBar(this);
+            sx.setMax(80);
+            sx.setProgress(p.coverX - 10);
+            sx.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean u) { p.coverX = 10 + v; }
+                @Override public void onStartTrackingTouch(android.widget.SeekBar s) { }
+                @Override public void onStopTrackingTouch(android.widget.SeekBar s) { }
+            });
+            cv.addView(sx);
+            cv.addView(label("Vertical position (far left = right under the quote)", 13, MUTE));
+            android.widget.SeekBar sy = new android.widget.SeekBar(this);
+            sy.setMax(90);
+            sy.setProgress(p.coverY);
+            sy.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                @Override public void onProgressChanged(android.widget.SeekBar s, int v, boolean u) { p.coverY = v < 5 ? 0 : v; }
+                @Override public void onStartTrackingTouch(android.widget.SeekBar s) { }
+                @Override public void onStopTrackingTouch(android.widget.SeekBar s) { }
+            });
+            cv.addView(sy);
             cv.addView(label("Frame around the picture", 13, MUTE));
             String[] fr = {"None", "White", "Gold", "Black", "Accent colour"};
             Spinner fs = spinner(fr, fr[Math.max(0, Math.min(4, p.coverFrame))]);
