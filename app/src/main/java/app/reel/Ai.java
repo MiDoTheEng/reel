@@ -185,6 +185,21 @@ final class Ai {
         return candidateText(resp);
     }
 
+
+    /** Parses the JSON object inside the model's text; if the small model produced broken JSON, asks the stronger model once. */
+    private static JSONObject parseObject(String t, String url, Map<String, String> h, JSONObject body) throws Exception {
+        try {
+            int a = t.indexOf('{'), b = t.lastIndexOf('}');
+            return new JSONObject(t.substring(a, b + 1));
+        } catch (Exception first) {
+            String strong = url.replace("gemini-flash-lite-latest", "gemini-flash-latest");
+            String t2 = retryJson(strong, h, body);
+            int a = t2.indexOf('{'), b = t2.lastIndexOf('}');
+            if (a < 0 || b <= a) throw first;
+            return new JSONObject(t2.substring(a, b + 1));
+        }
+    }
+
     static volatile boolean lastIdeasSearched = false;
 
     static final class Idea {
@@ -226,7 +241,7 @@ final class Ai {
             .put("contents", new JSONArray().put(new JSONObject()
                 .put("role", "user")
                 .put("parts", new JSONArray().put(new JSONObject().put("text", pr.toString())))))
-            .put("generationConfig", new JSONObject().put("temperature", 0.8).put("maxOutputTokens", 2048));
+            .put("generationConfig", new JSONObject().put("temperature", 0.7).put("maxOutputTokens", 4096).put("responseMimeType", "application/json"));
 
         Map<String, String> h = new HashMap<>();
         h.put("Content-Type", "application/json; charset=utf-8");
@@ -279,7 +294,7 @@ final class Ai {
         int a = t.indexOf('{'), b = t.lastIndexOf('}');
         if (a < 0 || b <= a) throw new Exception("The ideas could not be read. Gemini answered: "
                 + (t.isEmpty() ? "(nothing)" : t.substring(0, Math.min(160, t.length()))));
-        JSONArray arr = new JSONObject(t.substring(a, b + 1)).optJSONArray("ideas");
+        JSONArray arr = parseObject(t, "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent", h, body).optJSONArray("ideas");
         List<Idea> out = new ArrayList<>();
         if (arr != null) for (int i = 0; i < arr.length(); i++) {
             JSONObject o = arr.optJSONObject(i);
@@ -346,7 +361,7 @@ final class Ai {
             .put("contents", new JSONArray().put(new JSONObject()
                 .put("role", "user")
                 .put("parts", new JSONArray().put(new JSONObject().put("text", pr.toString())))))
-            .put("generationConfig", new JSONObject().put("temperature", 0.8).put("maxOutputTokens", 2048));
+            .put("generationConfig", new JSONObject().put("temperature", 0.7).put("maxOutputTokens", 4096).put("responseMimeType", "application/json"));
         Map<String, String> h = new HashMap<>();
         h.put("Content-Type", "application/json; charset=utf-8");
         h.put("x-goog-api-key", key);
@@ -397,7 +412,7 @@ final class Ai {
         int a = t.indexOf('{'), b = t.lastIndexOf('}');
         if (a < 0 || b <= a) throw new Exception("The quotes could not be read. Gemini answered: "
                 + (t.isEmpty() ? "(nothing)" : t.substring(0, Math.min(160, t.length()))));
-        JSONArray arr = new JSONObject(t.substring(a, b + 1)).optJSONArray("quotes");
+        JSONArray arr = parseObject(t, "https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent", h, body).optJSONArray("quotes");
         List<QuoteCand> out = new ArrayList<>();
         if (arr != null) for (int i = 0; i < arr.length(); i++) {
             JSONObject o = arr.optJSONObject(i);
