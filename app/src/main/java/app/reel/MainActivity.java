@@ -428,7 +428,6 @@ public class MainActivity extends Activity {
         p.coverCands = new ArrayList<>();
         p.coverPick = -1;
         p.coverLocal = "";
-        if (!Prefs.s(this, Prefs.PHOTOS).equals("1")) { showQuoteReview(); return; }
         screen = "progress";
         LinearLayout col = page("Finding photos", false);
         col.addView(label("Looking for free-licence photos that match the quote…", 15, TXT));
@@ -473,7 +472,7 @@ public class MainActivity extends Activity {
         sourceF = field("", ar, 1);
         sourceF.setText(p.source);
         cv.addView(sourceF);
-        if (Prefs.s(this, Prefs.PHOTOS).equals("1")) addPhotoRow(cv, p.scenes.get(0));
+        addPhotoRow(cv, p.scenes.get(0));
         col.addView(cv);
         gap(col, 8);
 
@@ -1278,12 +1277,33 @@ public class MainActivity extends Activity {
     }
 
     /** Shows the photo chosen for a scene, with buttons to try the next one or use a drawn background instead. */
+    private void addPhotoSearch(LinearLayout cv, Project.Scene s) {
+        gap(cv, 6);
+        final EditText f = plain("Search other photos (English words, e.g. sunrise mountains)", "");
+        cv.addView(f);
+        cv.addView(small("Search photos", v -> {
+            String q = f.getText().toString().trim();
+            if (q.isEmpty()) { toast("Type what the photo should show."); return; }
+            if (project.type.equals("quote")) collectQuote(); else collect();
+            toast("Searching…");
+            ex.submit(() -> {
+                ImageFinder.findWith(s, q);
+                ui.post(() -> {
+                    if (s.cands.isEmpty()) toast("Nothing found. " + ImageFinder.lastError);
+                    rerenderReview(project);
+                });
+            });
+        }));
+    }
+
     private void addPhotoRow(LinearLayout cv, Project.Scene s) {
         gap(cv, 8);
         Project.Cand cd = s.chosen();
         if (s.cands.isEmpty()) {
-            cv.addView(label(s.imageQuery.isEmpty() ? "Drawn background (no photo for this scene)."
-                    : "No free-licence photo found for “" + s.imageQuery + "” — a drawn background is used.", 12, MUTE));
+            cv.addView(label((s.imageQuery.isEmpty() ? "Drawn background (no photo for this scene)."
+                    : "No free-licence photo found for “" + s.imageQuery + "” — a drawn background is used.")
+                    + (ImageFinder.lastError.isEmpty() ? "" : "\n(" + ImageFinder.lastError + ")"), 12, MUTE));
+            addPhotoSearch(cv, s);
             return;
         }
         LinearLayout r = row();
@@ -1315,6 +1335,7 @@ public class MainActivity extends Activity {
         r.addView(side, new LinearLayout.LayoutParams(0, -2, 1));
         cv.addView(r);
         if (cd != null) loadThumb(iv, cd.thumb.isEmpty() ? cd.url : cd.thumb);
+        addPhotoSearch(cv, s);
     }
 
     private void loadThumb(ImageView iv, String url) {

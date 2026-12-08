@@ -91,7 +91,68 @@ final class ImageFinder {
         if (!p.coverCands.isEmpty()) p.coverPick = 0;
     }
 
+    static volatile String lastError = "";
+
+    /** Openverse first; if it fails (rate limit, no network access to it) or finds nothing, Wikimedia Commons directly. */
     private static List<Project.Cand> search(String q, HashSet<String> used) throws Exception {
+        lastError = "";
+        List<Project.Cand> r = new ArrayList<>();
+        try { r = openverse(q, used); }
+        catch (Exception e) { lastError = "Openverse: " + e.getMessage(); }
+        if (!r.isEmpty()) return r;
+        try { r = commons(q, used); if (!r.isEmpty()) lastError = ""; }
+        catch (Exception e) { lastError += " Commons: " + e.getMessage(); }
+        return r;
+    }
+
+    /** Photos for one scene from the person's own search words. */
+    static void findWith(Project.Scene s, String query) {
+        s.cands = new ArrayList<>();
+        s.pick = -1;
+        s.imageQuery = query;
+        try { s.cands = search(query, new HashSet<>()); } catch (Exception e) { lastError = String.valueOf(e.getMessage()); }
+        if (!s.cands.isEmpty()) s.pick = 0;
+    }
+
+    private static List<Project.Cand> commons(String q, HashSet<String> used) throws Exception {
+        String url = "https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search&gsrnamespace=6&gsrlimit=25"
+                + "&gsrsearch=" + URLEncoder.encode(q + " filetype:bitmap", "UTF-8")
+                + "&prop=imageinfo&iiprop=url%7Csize%7Cextmetadata&iiurlwidth=1280";
+        JSONObject j = new JSONObject(new String(Net.get(url, 3_000_000), StandardCharsets.UTF_8));
+        JSONObject pages = j.optJSONObject("query") == null ? null : j.getJSONObject("query").optJSONObject("pages");
+        List<Project.Cand> out = new ArrayList<>();
+        if (pages == null) return out;
+        java.util.Iterator<String> it = pages.keys();
+        while (it.hasNext() && out.size() < 6) {
+            JSONObject pg = pages.optJSONObject(it.next());
+            JSONArray ii = pg == null ? null : pg.optJSONArray("imageinfo");
+            if (ii == null || ii.length() == 0) continue;
+            JSONObject info = ii.optJSONObject(0);
+            if (info == null) continue;
+            int w = info.optInt("width", 0), h = info.optInt("height", 0);
+            if (w < 900 || h < 600) continue;
+            JSONObject meta = info.optJSONObject("extmetadata");
+            String lic = meta == null || meta.optJSONObject("LicenseShortName") == null ? "" : meta.getJSONObject("LicenseShortName").optString("value", "");
+            String low = lic.toLowerCase(Locale.US);
+            boolean ok = low.equals("cc0") || low.startsWith("cc0") || low.contains("public domain") || low.equals("pd")
+                    || (low.startsWith("cc by") && !low.contains("sa") && !low.contains("nc") && !low.contains("nd"));
+            if (!ok) continue;
+            String u = info.optString("thumburl", info.optString("url", ""));
+            if (u.isEmpty() || used.contains(u)) continue;
+            String artist = meta.optJSONObject("Artist") == null ? "" : meta.getJSONObject("Artist").optString("value", "").replaceAll("<[^>]*>", "").trim();
+            if (artist.length() > 60) artist = artist.substring(0, 60);
+            String title = pg.optString("title", "").replaceFirst("^File:", "").replaceAll("\\.[A-Za-z]{3,4}$", "");
+            if (title.length() > 80) title = title.substring(0, 80);
+            Project.Cand cd = new Project.Cand();
+            cd.url = u;
+            cd.thumb = u;
+            cd.credit = "“" + title + "”" + (artist.isEmpty() ? "" : " by " + artist) + " — " + lic + " — " + info.optString("descriptionurl", "");
+            out.add(cd);
+        }
+        return out;
+    }
+
+    private static List<Project.Cand> openverse(String q, HashSet<String> used) throws Exception {
         String url = "https://api.openverse.org/v1/images/?q=" + URLEncoder.encode(q, "UTF-8")
                 + "&license=cc0,pdm,by&mature=false&page_size=20";
         JSONObject j = new JSONObject(new String(Net.get(url, 3_000_000), StandardCharsets.UTF_8));
