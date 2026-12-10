@@ -85,6 +85,8 @@ final class Generator {
             }
         }
 
+        if (pr.type.equals("quote")) pr.silent = true;
+
         // ---- 1. voice (one clip per scene; cached)
         List<float[]> clips = new ArrayList<>();
         Tts.forceEngine = null;
@@ -157,7 +159,7 @@ final class Generator {
         float level = 0.11f;
         pr.musicCredit = "";
         String mid = pr.musicId == null ? "" : pr.musicId;
-        if (!mid.isEmpty() && !mid.equals("gen")) {
+        if (!pr.type.equals("quote") && !mid.isEmpty() && !mid.equals("gen")) {
             try {
                 org.json.JSONObject tr = mid.equals("rand") ? MusicLib.random(c) : MusicLib.find(c, mid);
                 if (tr != null) {
@@ -168,6 +170,7 @@ final class Generator {
                 }
             } catch (Exception e) { bg = null; }
         }
+        if (pr.type.equals("quote")) bg = new float[total_n];   // quote videos are silent: no voice, no music
         if (bg == null) {
             boolean gen = mid.equals("gen") || amb.equals("music") || !mid.isEmpty();
             bg = gen ? AudioTools.music(total_n, look.seed, AudioTools.envelope(mix))

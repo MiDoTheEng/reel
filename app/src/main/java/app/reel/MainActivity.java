@@ -433,7 +433,6 @@ public class MainActivity extends Activity {
         col.addView(label("Looking for free-licence photos that match the quote…", 15, TXT));
         ex.submit(() -> {
             try { ImageFinder.findQuote(p, q.portrait, q.theme); } catch (Throwable ignored) { }
-            try { ImageFinder.findCover(p, q.book); } catch (Throwable ignored) { }
             ui.post(this::showQuoteReview);
         });
     }
@@ -472,7 +471,24 @@ public class MainActivity extends Activity {
         sourceF = field("", ar, 1);
         sourceF.setText(p.source);
         cv.addView(sourceF);
-        addPhotoRow(cv, p.scenes.get(0));
+        gap(cv, 10);
+        cv.addView(label("Background", 13, MUTE));
+        final Project.Scene sc0 = p.scenes.get(0);
+        LinearLayout bgr = row();
+        bgr.addView(weight(choice("📷 Photo", sc0.pick >= 0, v -> {
+            if (sc0.cands.isEmpty()) { toast("No photo found — search below, or use a drawn background."); return; }
+            collectQuote();
+            sc0.pick = Math.max(0, sc0.pick);
+            showQuoteReview();
+        })));
+        gapH(bgr, 6);
+        bgr.addView(weight(choice("🎨 Drawn background", sc0.pick < 0, v -> {
+            collectQuote();
+            sc0.pick = -1;
+            showQuoteReview();
+        })));
+        cv.addView(bgr);
+        addPhotoRow(cv, sc0);
         col.addView(cv);
         gap(col, 8);
 
@@ -493,15 +509,6 @@ public class MainActivity extends Activity {
         lcv.addView(quotePreview, plp);
         col.addView(lcv);
         gap(col, 8);
-        CheckBox silentC = new CheckBox(this);
-        silentC.setText("No voice — silent video (text and music only)");
-        silentC.setTextColor(TXT);
-        silentC.setChecked(p.silent);
-        silentC.setOnCheckedChangeListener((b, on) -> p.silent = on);
-        col.addView(silentC);
-        gap(col, 8);
-        addCoverRow(col, p);
-        gap(col, 8);
         LinearLayout fcv = card();
         fcv.addView(label("Quote font", 15, ACC));
         final String[] fnames = {"Automatic", "El Messiri", "Reem Kufi", "Markazi", "Amiri (classic)", "Scheherazade", "Bold sans", "Bold serif"};
@@ -514,8 +521,6 @@ public class MainActivity extends Activity {
         });
         fcv.addView(fsp);
         col.addView(fcv);
-        gap(col, 8);
-        addMusicPicker(col, p);
         gap(col, 8);
 
         LinearLayout cap = card();
