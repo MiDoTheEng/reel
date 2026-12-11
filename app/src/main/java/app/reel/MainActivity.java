@@ -494,8 +494,8 @@ public class MainActivity extends Activity {
 
         LinearLayout lcv = card();
         lcv.addView(label("Quote layout", 15, ACC));
-        String[] ln = {"Big, centred (classic)", "Smaller, at the top"};
-        Spinner lsp = spinner(ln, ln[Math.max(0, Math.min(1, p.layout))]);
+        String[] ln = {"Big, centred (classic)", "Smaller, at the top", "Split: quote on white, photo below"};
+        Spinner lsp = spinner(ln, ln[Math.max(0, Math.min(2, p.layout))]);
         lsp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) { p.layout = pos; refreshPreview(); }
             @Override public void onNothingSelected(AdapterView<?> a) { }
@@ -577,6 +577,33 @@ public class MainActivity extends Activity {
         @Override protected void onDraw(android.graphics.Canvas c) {
             float W = getWidth(), H = getHeight(), k = W / 1080f;
             pt.setStyle(android.graphics.Paint.Style.FILL);
+            if (p.layout == 2) {
+                pt.setColor(0xFF6B5E4F);
+                c.drawRoundRect(0, 0, W, H, dp(8), dp(8), pt);
+                pt.setColor(0xFFFAF8F3);
+                c.drawRect(1, 1, W - 1, H * 0.40f, pt);
+                String q2 = p.scenes.isEmpty() ? "" : p.scenes.get(0).text;
+                if (quoteF != null && screen.equals("qreview")) q2 = quoteF.getText().toString();
+                android.text.TextPaint tp2 = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                tp2.setColor(0xFF141414);
+                tp2.setFakeBoldText(true);
+                tp2.setTextSize(50 * k * 1.9f);
+                int tw2 = (int) (W - 2 * 40 * k * 1.9f);
+                android.text.StaticLayout l2 = new android.text.StaticLayout(q2.isEmpty() ? "…" : "“" + q2 + "”", tp2, tw2,
+                        android.text.Layout.Alignment.ALIGN_CENTER, 1.15f, 0, false);
+                c.save();
+                c.translate((W - tw2) / 2f, H * 0.05f);
+                l2.draw(c);
+                c.restore();
+                tp2.setTextSize(36 * k * 1.9f);
+                String nm = "— " + (p.label.isEmpty() ? "Name" : p.label);
+                c.drawText(nm, W / 2f - tp2.measureText(nm) / 2f, Math.min(H * 0.38f, H * 0.05f + l2.getHeight() + 40 * k * 1.9f), tp2);
+                pt.setColor(0x66FFFFFF);
+                pt.setTextSize(30 * k * 1.9f);
+                String ph = "photo";
+                c.drawText(ph, W / 2f - pt.measureText(ph) / 2f, H * 0.7f, pt);
+                return;
+            }
             pt.setColor(0xFF22252B);
             c.drawRoundRect(0, 0, W, H, dp(8), dp(8), pt);
             if (p.layout == 0) { pt.setColor(0x40000000); c.drawRect(0, 0, W, H, pt); }

@@ -137,6 +137,11 @@ final class Renderer {
         c.drawRect(0, 0, W, H, grain);
 
         Look.Scene lk = look.scenes.get(idx);
+        if (pr.type.equals("quote") && pr.layout == 2 && lk.photoPath != null && !lk.photoPath.isEmpty() && splitPhoto(lk) != null) {
+            drawSplit(c, t, lk);
+            drawHandle(c, t, lk);
+            return;
+        }
         if (pr.type.equals("quote")) {
             if (lk.style == Look.PHOTO) c.drawRect(0, 0, W, H, quoteShade());   // gradient for the top layout, flat shade for the centred one
             drawQuote(c, t, lk);
@@ -277,6 +282,63 @@ final class Renderer {
             c.drawRoundRect(rect, 44, 44, fill);
         }
         blit(c, l, top, a, scale, dy);
+    }
+
+    private Bitmap splitBmp;
+    private boolean splitTried;
+
+    private Bitmap splitPhoto(Look.Scene lk) {
+        if (!splitTried) {
+            splitTried = true;
+            try {
+                android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(lk.photoPath, o);
+                int s = 1;
+                while (Math.max(o.outWidth, o.outHeight) / (s * 2) >= 1600) s *= 2;
+                o = new android.graphics.BitmapFactory.Options();
+                o.inSampleSize = s;
+                splitBmp = android.graphics.BitmapFactory.decodeFile(lk.photoPath, o);
+            } catch (Throwable ignored) { }
+        }
+        return splitBmp;
+    }
+
+    /** Split layout: the quote in dark letters on a light page at the top, the picture of who said it filling the rest. */
+    private void drawSplit(Canvas c, double t, Look.Scene lk) {
+        final float split = H * 0.40f;
+        c.drawColor(0xFFFAF8F3);
+        // picture: fills the whole lower part, slow zoom, face area (upper third of the picture) kept in view
+        Bitmap b = splitPhoto(lk);
+        float ph = H - split;
+        float zoom = 1f + 0.07f * (float) Math.min(1.0, t / Math.max(1.0, tl.total));
+        float sc = Math.max(W / (float) b.getWidth(), ph / (float) b.getHeight()) * zoom;
+        float dw = b.getWidth() * sc, dh = b.getHeight() * sc;
+        float dx = (W - dw) / 2f;
+        float dy = split - Math.max(0, dh - ph) * 0.28f;
+        c.save();
+        c.clipRect(0, split, W, H);
+        rect.set(dx, dy, dx + dw, dy + dh);
+        c.drawBitmap(b, null, rect, null);
+        c.restore();
+        fill.setColor(0xFF111111);
+        c.drawRect(0, split - 4, W, split, fill);
+
+        String q = pr.scenes.get(0).text;
+        float avail = split - 130 - 40;
+        StaticLayout l = null, who = null;
+        for (float sz = 66 * look.fontScale; sz >= 30; sz -= 4) {
+            l = makeLayout(q, sz, 0xFF141414, W - 150, 1.22f, true);
+            who = pr.label.isEmpty() ? null : makeLayout("— " + pr.label, Math.max(30, sz * 0.78f), 0xFF141414, W - 150, 1.1f, true);
+            if (l.getHeight() + 36 + (who == null ? 0 : who.getHeight()) <= avail) break;
+        }
+        float y = 120 + (avail - (l.getHeight() + 36 + (who == null ? 0 : who.getHeight()))) / 2f;
+        double qin = (t - 0.4) / 1.6;
+        blit(c, l, y, Util.ease(qin), 1f, 24f * (1f - Util.ease(qin)));
+        if (who != null) {
+            double nin = (t - 2.0) / 1.0;
+            blit(c, who, y + l.getHeight() + 36, Util.ease(nin), 1f, 14f * (1f - Util.ease(nin)));
+        }
     }
 
     private Paint quoteShadePaint;
