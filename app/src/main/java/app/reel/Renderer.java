@@ -372,8 +372,8 @@ final class Renderer {
         fill.setAlpha(Math.min(a, 0xF2));
         c.drawRoundRect(left, top, left + cw, top + ch, 22, 22, fill);
         fill.setAlpha(255);
-        blit(c, l, top + pad, in, 1f, 0f);
-        if (who != null) blit(c, who, top + pad + l.getHeight() + 14, Util.ease((t - 1.6) / 1.0), 1f, 0f);
+        blit(c, l, top + pad, (float) in, 1f, 0f);
+        if (who != null) blit(c, who, top + pad + l.getHeight() + 14, (float) Util.ease((t - 1.6) / 1.0), 1f, 0f);
     }
 
     private Paint quoteShadePaint;
