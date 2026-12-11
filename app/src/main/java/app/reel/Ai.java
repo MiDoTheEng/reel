@@ -316,7 +316,7 @@ final class Ai {
     // ------------------------------------------------------------------ quotes
 
     static final class QuoteCand {
-        String quote = "", person = "", source = "", book = "", voice = "", title = "", portrait = "", theme = "";
+        String quote = "", person = "", source = "", book = "", era = "", voice = "", title = "", portrait = "", theme = "";
         List<String> tags = new ArrayList<>();
         boolean verified = true, adSafe = true;
     }
@@ -343,7 +343,7 @@ final class Ai {
         for (String s : avoid) { if (n++ >= 40) break; pr.append("- ").append(s.replace("\n", " ")).append("\n"); }
         pr.append("\nReturn ONLY one JSON object (no markdown): {\"quotes\":[{\"quote\":..., \"person\":..., \"source\":..., \"book_title\":..., \"died_year\":..., \"verified\":..., \"ad_safe\":..., ")
           .append(ar ? "\"voice\":..., " : "")
-          .append("\"title\":..., \"hashtags\":[...], \"portrait_query\":..., \"theme_query\":...}]} where\n")
+          .append("\"title\":..., \"hashtags\":[...], \"portrait_query\":..., \"era_query\":..., \"theme_query\":...}]} where\n")
           .append("\"quote\": the quote in ").append(L).append(";\n")
           .append("\"person\": the person's name in ").append(L).append(";\n")
           .append("\"book_title\": the exact English title of the book if the quote comes from a book, otherwise \"\";\n")
@@ -355,6 +355,7 @@ final class Ai {
         pr.append("\"title\": a YouTube Shorts title in ").append(L).append(", at most 70 characters, including the person's name;\n")
           .append("\"hashtags\": 3 to 5 hashtags without the # sign;\n")
           .append("\"portrait_query\": the person's name in English if they died before 1960 (their photo is then public domain), otherwise \"\";\n")
+          .append("\"era_query\": 3 to 5 English words describing an old painting, sculpture or engraving of a man (or woman, if the speaker was a woman) from the speaker's era and culture, e.g. \"Roman marble bust philosopher\", \"19th century portrait painting man\", \"medieval Arabic scholar miniature\", \"Renaissance portrait painting old man\"; for a modern speaker use \"\";\n")
           .append("\"theme_query\": 2 to 4 English words describing a calm, beautiful photograph that matches the quote's mood (landscape, sky, sea, road, light), never people.\n");
 
         JSONObject body = new JSONObject()
@@ -437,6 +438,7 @@ final class Ai {
             int died = o.optInt("died_year", 9999);
             q.portrait = died < 1960 ? clean(o.optString("portrait_query", "")) : "";
             q.theme = clean(o.optString("theme_query", ""));
+            q.era = clean(o.optString("era_query", ""));
             out.add(q);
         }
         if (out.isEmpty()) throw new Exception("Gemini returned no quotes. Try again.");

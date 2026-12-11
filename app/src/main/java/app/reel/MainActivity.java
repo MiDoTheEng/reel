@@ -273,6 +273,7 @@ public class MainActivity extends Activity {
             qc.person = who;
             qc.title = who + (ar ? " — اقتباس" : " — Quote");
             qc.theme = "peaceful landscape sky";
+            qc.era = "old portrait painting man";
             qc.verified = false;
             startQuote(qc, lang);
         }));
@@ -351,7 +352,7 @@ public class MainActivity extends Activity {
             JSONArray a = new JSONArray();
             for (Ai.QuoteCand q : quoteCands) {
                 a.put(new JSONObject().put("q", q.quote).put("p", q.person).put("s", q.source).put("v", q.voice)
-                        .put("t", q.title).put("po", q.portrait).put("th", q.theme).put("ok", q.verified).put("ad", q.adSafe)
+                        .put("t", q.title).put("po", q.portrait).put("er", q.era).put("th", q.theme).put("ok", q.verified).put("ad", q.adSafe)
                         .put("tags", new JSONArray(q.tags)));
             }
             Prefs.put(this, "quotesCache", new JSONObject().put("lang", lang).put("query", query).put("list", a).toString());
@@ -370,7 +371,7 @@ public class MainActivity extends Activity {
                 if (j == null) continue;
                 Ai.QuoteCand q = new Ai.QuoteCand();
                 q.quote = j.optString("q"); q.person = j.optString("p"); q.source = j.optString("s"); q.voice = j.optString("v");
-                q.title = j.optString("t"); q.portrait = j.optString("po"); q.theme = j.optString("th");
+                q.title = j.optString("t"); q.portrait = j.optString("po"); q.era = j.optString("er"); q.theme = j.optString("th");
                 q.verified = j.optBoolean("ok"); q.adSafe = j.optBoolean("ad", true);
                 JSONArray tg = j.optJSONArray("tags");
                 if (tg != null) for (int k = 0; k < tg.length(); k++) q.tags.add(tg.optString(k));
@@ -432,7 +433,7 @@ public class MainActivity extends Activity {
         LinearLayout col = page("Finding photos", false);
         col.addView(label("Looking for free-licence photos that match the quote…", 15, TXT));
         ex.submit(() -> {
-            try { ImageFinder.findQuote(p, q.portrait, q.theme); } catch (Throwable ignored) { }
+            try { ImageFinder.findQuote(p, q.portrait, q.era, q.theme); } catch (Throwable ignored) { }
             ui.post(this::showQuoteReview);
         });
     }

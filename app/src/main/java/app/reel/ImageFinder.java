@@ -49,15 +49,15 @@ final class ImageFinder {
     }
 
     /** Quote videos: portraits first (only given for people who died long ago), then photos that match the quote's mood. */
-    static void findQuote(Project p, String portraitQ, String themeQ) {
+    static void findQuote(Project p, String portraitQ, String eraQ, String themeQ) {
         Project.Scene s = p.scenes.get(0);
         s.cands = new ArrayList<>();
         s.pick = -1;
         s.imageQuery = themeQ;
         HashSet<String> used = new HashSet<>();
-        String[] qs = {portraitQ, themeQ};
-        int[] limit = {3, 4};
-        for (int k = 0; k < 2; k++) {
+        String[] qs = {portraitQ, eraQ, themeQ};
+        int[] limit = {2, 4, 3};
+        for (int k = 0; k < 3; k++) {
             if (qs[k] == null || qs[k].isEmpty()) continue;
             try {
                 int added = 0;
