@@ -57,7 +57,7 @@ final class Generator {
         // ---- 0. photos (free-licence ones the person kept in the review)
         String[] photoPaths = new String[n];
         pr.credits = new ArrayList<>();
-        if (Prefs.s(c, Prefs.PHOTOS).equals("1")) {
+        if (Prefs.s(c, Prefs.PHOTOS).equals("1") || pr.type.equals("quote")) {
             for (int i = 0; i < n; i++) {
                 checkCancel();
                 Project.Cand cd = pr.scenes.get(i).chosen();

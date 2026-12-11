@@ -213,6 +213,7 @@ final class ImageFinder {
 
     /** Downloads the photo (or its smaller preview if the original fails) into the cache. Returns the file path or null. */
     static String fetch(Context c, Project.Cand cd) {
+        if (cd.url.startsWith("/")) { File own = new File(cd.url); return own.exists() && decodable(own) ? own.getAbsolutePath() : null; }   // the person's own photo
         File dir = new File(c.getCacheDir(), "img");
         dir.mkdirs();
         File f = new File(dir, Util.sha1(cd.url) + ".img");

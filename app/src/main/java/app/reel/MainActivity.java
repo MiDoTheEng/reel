@@ -711,6 +711,8 @@ public class MainActivity extends Activity {
     private void refreshPreview() { if (quotePreview != null) quotePreview.invalidate(); }
 
     private static final int REQ_COVER = 78;
+    private static final int REQ_PHOTO = 79;
+    private Project.Scene pendingPhotoScene;
 
     /** Optional small book cover under the quote: a free-licence one if found, or an image from the device. */
     private void addCoverRow(LinearLayout col, Project p) {
@@ -994,6 +996,33 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == REQ_PHOTO && res == Activity.RESULT_OK && data != null && data.getData() != null && project != null && pendingPhotoScene != null) {
+            final Uri u = data.getData();
+            final Project.Scene sc = pendingPhotoScene;
+            ex.submit(() -> {
+                try {
+                    java.io.File dir = new java.io.File(getFilesDir(), "photos");
+                    dir.mkdirs();
+                    java.io.File f = new java.io.File(dir, "p" + System.nanoTime() + ".img");
+                    try (java.io.InputStream in = getContentResolver().openInputStream(u);
+                         java.io.OutputStream out = new java.io.FileOutputStream(f)) {
+                        byte[] buf = new byte[65536];
+                        int n;
+                        while (in != null && (n = in.read(buf)) > 0) out.write(buf, 0, n);
+                    }
+                    android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+                    o.inJustDecodeBounds = true;
+                    android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+                    if (o.outWidth <= 0) throw new Exception("not an image");
+                    Project.Cand cd = new Project.Cand();
+                    cd.url = f.getAbsolutePath();
+                    cd.thumb = cd.url;
+                    cd.credit = "Your own photo";
+                    ui.post(() -> { sc.cands.add(0, cd); sc.pick = 0; rerenderReview(project); });
+                } catch (Exception e) { ui.post(() -> toast("Could not read that image.")); }
+            });
+            return;
+        }
         if (req == REQ_COVER && res == Activity.RESULT_OK && data != null && data.getData() != null && project != null) {
             final Uri u = data.getData();
             ex.submit(() -> {
@@ -1339,6 +1368,15 @@ public class MainActivity extends Activity {
     /** Shows the photo chosen for a scene, with buttons to try the next one or use a drawn background instead. */
     private void addPhotoSearch(LinearLayout cv, Project.Scene s) {
         gap(cv, 6);
+        cv.addView(small("Upload my own photo", v -> {
+            if (project.type.equals("quote")) collectQuote(); else collect();
+            pendingPhotoScene = s;
+            Intent i = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("image/*");
+            startActivityForResult(i, REQ_PHOTO);
+        }));
+        gap(cv, 6);
         final EditText f = plain("Search other photos (English words, e.g. sunrise mountains)", "");
         cv.addView(f);
         cv.addView(small("Search photos", v -> {
@@ -1403,7 +1441,7 @@ public class MainActivity extends Activity {
         if (have != null) { iv.setImageBitmap(have); return; }
         ex.submit(() -> {
             try {
-                byte[] b = Net.get(url, 6_000_000);
+                byte[] b = url.startsWith("/") ? java.nio.file.Files.readAllBytes(new java.io.File(url).toPath()) : Net.get(url, 6_000_000);
                 android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
                 o.inJustDecodeBounds = true;
                 android.graphics.BitmapFactory.decodeByteArray(b, 0, b.length, o);
@@ -1849,10 +1887,26 @@ public class MainActivity extends Activity {
         return label(txt, 13, color);
     }
 
+    private ScrollView curScroll;
+    private String curScreen = "";
+
     private LinearLayout page(String title, boolean settingsButton) {
+        // refreshing the same screen (next photo, a choice…) keeps the scroll position instead of jumping to the top
+        final int keepY = curScroll != null && curScreen.equals(screen) ? curScroll.getScrollY() : 0;
+        curScreen = screen;
         root.removeAllViews();
         ScrollView sv = new ScrollView(this);
+        curScroll = sv;
         sv.setFillViewport(true);
+        if (keepY > 0) sv.getViewTreeObserver().addOnGlobalLayoutListener(new android.view.ViewTreeObserver.OnGlobalLayoutListener() {
+            int tries = 0;
+            @Override public void onGlobalLayout() {
+                if (sv.getChildAt(0) != null && sv.getChildAt(0).getHeight() > 0) {
+                    sv.scrollTo(0, keepY);
+                    if (++tries >= 2) sv.getViewTreeObserver().removeOnGlobalLayoutListener(this);
+                }
+            }
+        });
         LinearLayout outer = new LinearLayout(this);
         outer.setGravity(Gravity.CENTER_HORIZONTAL);
         LinearLayout col = new LinearLayout(this);
