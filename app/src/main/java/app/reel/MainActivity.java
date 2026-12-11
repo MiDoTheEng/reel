@@ -495,8 +495,8 @@ public class MainActivity extends Activity {
 
         LinearLayout lcv = card();
         lcv.addView(label("Quote layout", 15, ACC));
-        String[] ln = {"Big, centred (classic)", "Smaller, at the top", "Split: quote on white, photo below"};
-        Spinner lsp = spinner(ln, ln[Math.max(0, Math.min(2, p.layout))]);
+        String[] ln = {"Big, centred (classic)", "Smaller, at the top", "Split: quote on white, photo below", "Photo full screen + quote card"};
+        Spinner lsp = spinner(ln, ln[Math.max(0, Math.min(3, p.layout))]);
         lsp.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) { p.layout = pos; refreshPreview(); }
             @Override public void onNothingSelected(AdapterView<?> a) { }
@@ -578,6 +578,33 @@ public class MainActivity extends Activity {
         @Override protected void onDraw(android.graphics.Canvas c) {
             float W = getWidth(), H = getHeight(), k = W / 1080f;
             pt.setStyle(android.graphics.Paint.Style.FILL);
+            if (p.layout == 3) {
+                pt.setColor(0xFF6B5E4F);
+                c.drawRoundRect(0, 0, W, H, dp(8), dp(8), pt);
+                String q3 = p.scenes.isEmpty() ? "" : p.scenes.get(0).text;
+                if (quoteF != null && screen.equals("qreview")) q3 = quoteF.getText().toString();
+                android.text.TextPaint tp3 = new android.text.TextPaint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+                tp3.setColor(0xFF1A1A1A);
+                tp3.setTextSize(44 * k * 1.9f);
+                int tw3 = (int) (W * 0.76f - 2 * 44 * k * 1.9f);
+                android.text.StaticLayout l3 = new android.text.StaticLayout(q3.isEmpty() ? "…" : "«" + q3 + "»", tp3, tw3,
+                        android.text.Layout.Alignment.ALIGN_CENTER, 1.2f, 0, false);
+                float pad3 = 44 * k * 1.9f, ch3 = l3.getHeight() + 2 * pad3 + 30 * k * 1.9f;
+                float top3 = H * 0.56f - ch3 / 2f, left3 = W * 0.12f;
+                pt.setColor(0xFFDCD4C4);
+                c.drawRoundRect(left3, top3, W * 0.88f, top3 + ch3, dp(6), dp(6), pt);
+                c.save();
+                c.translate(left3 + pad3, top3 + pad3);
+                l3.draw(c);
+                c.restore();
+                tp3.setColor(0xFFB3262E);
+                tp3.setTextSize(28 * k * 1.9f);
+                c.drawText("— " + (p.label.isEmpty() ? "Name" : p.label), left3 + pad3, top3 + pad3 + l3.getHeight() + 26 * k * 1.9f, tp3);
+                pt.setColor(0x66FFFFFF);
+                pt.setTextSize(30 * k * 1.9f);
+                c.drawText("photo (full screen)", W / 2f - pt.measureText("photo (full screen)") / 2f, H * 0.2f, pt);
+                return;
+            }
             if (p.layout == 2) {
                 pt.setColor(0xFF6B5E4F);
                 c.drawRoundRect(0, 0, W, H, dp(8), dp(8), pt);

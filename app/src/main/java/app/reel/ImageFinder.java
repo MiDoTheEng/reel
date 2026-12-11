@@ -55,6 +55,24 @@ final class ImageFinder {
         s.pick = -1;
         s.imageQuery = themeQ;
         HashSet<String> used = new HashSet<>();
+        String who = p.label == null ? "" : p.label.toLowerCase(Locale.US);
+        if (who.contains("machiavelli") || who.contains("\u0645\u0643\u064A\u0627\u0641\u064A\u0644\u064A") || who.contains("\u0645\u064A\u0643\u064A\u0627\u0641\u064A\u0644\u064A") || who.contains("\u0645\u0643\u064A\u0627\u0641\u064A\u0644\u0649")) {
+            // the well-known portrait by Santi di Tito (public domain), used as is, with the full-screen card layout
+            p.layout = 3;
+            try {
+                for (Project.Cand cd : commons("Santi di Tito Niccolo Machiavelli portrait", used)) {
+                    if (cd.credit.toLowerCase(Locale.US).contains("machiavelli")) { s.cands.add(cd); used.add(cd.url); break; }
+                }
+            } catch (Exception ignored) { }
+            if (s.cands.isEmpty()) {
+                Project.Cand cd = new Project.Cand();
+                cd.url = "https://commons.wikimedia.org/wiki/Special:FilePath/Santi_di_Tito_-_Niccolo_Machiavelli%27s_portrait_headcrop.jpg?width=1280";
+                cd.thumb = cd.url;
+                cd.credit = "Santi di Tito, portrait of Niccol\u00F2 Machiavelli \u2014 public domain \u2014 Wikimedia Commons";
+                s.cands.add(cd);
+                used.add(cd.url);
+            }
+        }
         String[] qs = {portraitQ, eraQ, themeQ};
         int[] limit = {2, 4, 3};
         for (int k = 0; k < 3; k++) {

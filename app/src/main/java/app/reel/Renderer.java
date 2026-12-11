@@ -137,6 +137,11 @@ final class Renderer {
         c.drawRect(0, 0, W, H, grain);
 
         Look.Scene lk = look.scenes.get(idx);
+        if (pr.type.equals("quote") && pr.layout == 3 && lk.photoPath != null && !lk.photoPath.isEmpty() && splitPhoto(lk) != null) {
+            drawCard(c, t, lk);
+            drawHandle(c, t, lk);
+            return;
+        }
         if (pr.type.equals("quote") && pr.layout == 2 && lk.photoPath != null && !lk.photoPath.isEmpty() && splitPhoto(lk) != null) {
             drawSplit(c, t, lk);
             drawHandle(c, t, lk);
@@ -339,6 +344,36 @@ final class Renderer {
             double nin = (t - 2.0) / 1.0;
             blit(c, who, y + l.getHeight() + 36, Util.ease(nin), 1f, 14f * (1f - Util.ease(nin)));
         }
+    }
+
+    /** Card layout: the picture fills the whole screen, the quote sits in a rounded beige card over it, the name in red. */
+    private void drawCard(Canvas c, double t, Look.Scene lk) {
+        Bitmap b = splitPhoto(lk);
+        float zoom = 1f + 0.06f * (float) Math.min(1.0, t / Math.max(1.0, tl.total));
+        float sc = Math.max(W / (float) b.getWidth(), H / (float) b.getHeight()) * zoom;
+        float dw = b.getWidth() * sc, dh = b.getHeight() * sc;
+        rect.set((W - dw) / 2f, -Math.max(0, dh - H) * 0.15f, (W - dw) / 2f + dw, -Math.max(0, dh - H) * 0.15f + dh);
+        c.drawBitmap(b, null, rect, null);
+
+        String q = pr.scenes.get(0).text;
+        float cw = W * 0.76f, pad = 44;
+        StaticLayout l = null, who = null;
+        for (float sz = 62 * look.fontScale; sz >= 28; sz -= 4) {
+            l = makeLayout("\u00AB" + q + "\u00BB", sz, 0xFF1A1A1A, cw - 2 * pad, 1.3f, false);
+            who = pr.label.isEmpty() ? null : makeLayout("\u2014 " + pr.label, Math.max(28, sz * 0.62f), 0xFFB3262E, cw - 2 * pad, 1.1f, false);
+            if (l.getHeight() + (who == null ? 0 : who.getHeight() + 14) + 2 * pad <= H * 0.40f) break;
+        }
+        float ch = l.getHeight() + (who == null ? 0 : who.getHeight() + 14) + 2 * pad;
+        float top = H * 0.56f - ch / 2f, left = (W - cw) / 2f;
+        double in = Util.ease((t - 0.5) / 1.4);
+        int a = (int) (255 * Util.clamp(in));
+        if (a <= 0) return;
+        fill.setColor(0xFFDCD4C4);
+        fill.setAlpha(Math.min(a, 0xF2));
+        c.drawRoundRect(left, top, left + cw, top + ch, 22, 22, fill);
+        fill.setAlpha(255);
+        blit(c, l, top + pad, in, 1f, 0f);
+        if (who != null) blit(c, who, top + pad + l.getHeight() + 14, Util.ease((t - 1.6) / 1.0), 1f, 0f);
     }
 
     private Paint quoteShadePaint;
