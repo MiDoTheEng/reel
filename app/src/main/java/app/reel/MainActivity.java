@@ -249,6 +249,27 @@ public class MainActivity extends Activity {
         final LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         final TextView stat = label("", 13, MUTE);
+
+        LinearLayout tc = card();
+        tc.addView(label("🔥 Trending people now", 15, ACC));
+        tc.addView(label("The 3 most-read quotable people on Wikipedia in the last 2 days. Free — no Gemini used. Tap one to get their quotes.", 12, MUTE));
+        gap(tc, 6);
+        final TextView tStat = label("", 12, MUTE);
+        final LinearLayout tBox = new LinearLayout(this);
+        tBox.setOrientation(LinearLayout.VERTICAL);
+        final Runnable[] tLoad = new Runnable[1];
+        tLoad[0] = () -> loadTrends(lang.equals("ar") ? "ar" : "en", false, tBox, tStat, name -> {
+            quoteCat = -1;
+            buildCatChips(chipBox);
+            searchF.setText(name);
+            fetchQuotes(list, stat, lang);
+        });
+        tc.addView(btn("Show the top 3 trending", false, v -> tLoad[0].run()));
+        tc.addView(tStat);
+        tc.addView(tBox);
+        col.addView(tc);
+        gap(col, 8);
+
         col.addView(btn("Find quotes", true, v -> fetchQuotes(list, stat, lang)));
         gap(col, 8);
         col.addView(stat);
@@ -313,6 +334,29 @@ public class MainActivity extends Activity {
             box.addView(line);
             gap(box, 6);
         }
+    }
+
+    /** Fills box in place (the page does not scroll back up). Runs only on tap; cached 6 hours. */
+    private void loadTrends(String mode, boolean fresh, LinearLayout box, TextView stat, java.util.function.Consumer<String> pick) {
+        stat.setText("Checking who is trending…");
+        ex.submit(() -> {
+            try {
+                List<Trends.Person> ps = Trends.top3(this, mode, fresh);
+                ui.post(() -> {
+                    box.removeAllViews();
+                    stat.setText("");
+                    for (Trends.Person p : ps) {
+                        gap(box, 6);
+                        box.addView(btn(p.name, true, v -> pick.accept(p.name)));
+                        box.addView(label((p.about.isEmpty() ? "" : p.about + "\n") + Trends.why(p), 12, MUTE));
+                    }
+                    gap(box, 6);
+                    box.addView(btn("Refresh the trending list", false, v -> loadTrends(mode, true, box, stat, pick)));
+                });
+            } catch (Throwable e) {
+                ui.post(() -> stat.setText("Could not get the trending list: " + e.getMessage()));
+            }
+        });
     }
 
     private void fetchQuotes(LinearLayout list, TextView stat, String lang) {
