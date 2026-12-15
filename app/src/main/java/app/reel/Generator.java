@@ -66,7 +66,7 @@ final class Generator {
                 String path = ImageFinder.fetch(c, cd);
                 if (path != null) {
                     photoPaths[i] = path;
-                    if (!pr.credits.contains(cd.credit)) pr.credits.add(cd.credit);
+                    if (!Project.own(cd.credit) && !pr.credits.contains(cd.credit)) pr.credits.add(cd.credit);
                 }
             }
         }
@@ -80,7 +80,7 @@ final class Generator {
                 String path = ImageFinder.fetch(c, cc);
                 if (path != null) {
                     pr.coverPath = path;
-                    if (!pr.credits.contains(cc.credit)) pr.credits.add(cc.credit);
+                    if (!Project.own(cc.credit) && !pr.credits.contains(cc.credit)) pr.credits.add(cc.credit);
                 }
             }
         }

@@ -85,6 +85,11 @@ final class Project {
         return b.toString();
     }
 
+    static final String OWN_PHOTO = "Your own photo";
+
+    /** A photo the person uploaded: it is theirs, so it never goes in the description. */
+    static boolean own(String credit) { return credit == null || credit.trim().isEmpty() || credit.trim().equals(OWN_PHOTO); }
+
     String fullDescription() {
         String d = description.trim();
         if (!sources.isEmpty()) {
@@ -93,9 +98,11 @@ final class Project {
             if (lang.equals("en")) sb = new StringBuilder(sb.toString().replace("،", ","));
             d = d.isEmpty() ? sb.toString() : d + "\n" + sb;
         }
-        if (!credits.isEmpty()) {
+        List<String> shown = new ArrayList<>();
+        for (String c : credits) if (!own(c)) shown.add(c);   // photos you uploaded yourself are never credited
+        if (!shown.isEmpty()) {
             StringBuilder sb = new StringBuilder(lang.equals("ar") ? "الصور:" : "Images:");
-            for (String c : credits) sb.append("\n- ").append(c);
+            for (String c : shown) sb.append("\n- ").append(c);
             d = d.isEmpty() ? sb.toString() : d + "\n" + sb;
         }
         if (!musicCredit.isEmpty()) {

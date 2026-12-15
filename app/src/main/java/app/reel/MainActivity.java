@@ -1061,7 +1061,7 @@ public class MainActivity extends Activity {
                     Project.Cand cd = new Project.Cand();
                     cd.url = f.getAbsolutePath();
                     cd.thumb = cd.url;
-                    cd.credit = "Your own photo";
+                    cd.credit = Project.OWN_PHOTO;
                     ui.post(() -> { sc.cands.add(0, cd); sc.pick = 0; rerenderReview(project); });
                 } catch (Exception e) { ui.post(() -> toast("Could not read that image.")); }
             });
